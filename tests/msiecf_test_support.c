@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
@@ -713,6 +714,302 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libmsiecf_check_file_signature functions with failing file IO functions
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_check_file_signature_errors(
+     void )
+{
+	uint8_t data[ 32 ] = {
+		'C', 'l', 'i', 'e', 'n', 't', ' ', 'U', 'r', 'l', 'C', 'a', 'c', 'h', 'e', ' ',
+		'M', 'M', 'F', ' ', 'V', 'e', 'r', ' ', '5', '.', '2', 0, 0, 0, 0, 0 };
+
+	msiecf_test_faulty_io_handle_t faulty_io_handle;
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	int result                       = 0;
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+	const char *filename             = "msiecf_test_support.tmp";
+	FILE *stream                     = NULL;
+	size_t write_count               = 0;
+	int fault_was_used               = 0;
+	int function_index               = 0;
+	int test_number                  = 0;
+
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+	int number_of_functions          = 2;
+#else
+	int number_of_functions          = 1;
+#endif
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
+
+	/* Initialize test
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &faulty_io_handle,
+	  0,
+	  sizeof( msiecf_test_faulty_io_handle_t ) ) );
+
+	faulty_io_handle.data      = data;
+	faulty_io_handle.data_size = 32;
+
+	result = msiecf_test_faulty_file_io_handle_initialize(
+	          &file_io_handle,
+	          &faulty_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test regular cases
+	 */
+	result = libmsiecf_check_file_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 */
+	faulty_io_handle.is_open = -1;
+
+	result = libmsiecf_check_file_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	faulty_io_handle.is_open    = 0;
+	faulty_io_handle.open_fails = 1;
+
+	result = libmsiecf_check_file_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	faulty_io_handle.open_fails  = 0;
+	faulty_io_handle.close_fails = 1;
+
+	result = libmsiecf_check_file_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* A file IO handle that was opened in the function is closed after a read error
+	 */
+	faulty_io_handle.close_fails = 0;
+	faulty_io_handle.data_size   = 8;
+
+	result = libmsiecf_check_file_signature_file_io_handle(
+	          file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "faulty_io_handle.is_open",
+	 faulty_io_handle.is_open,
+	 0 );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error case: the file does not exist
+	 */
+	result = libmsiecf_check_file_signature(
+	          "msiecf_test_support_nonexistent.tmp",
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+
+	result = libmsiecf_check_file_signature_wide(
+	          L"msiecf_test_support_nonexistent.tmp",
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+
+	/* Test error cases: every memory allocation fails once
+	 * function_index 0: narrow filename, 1: wide filename
+	 */
+	stream = file_stream_open(
+	          filename,
+	          FILE_STREAM_BINARY_OPEN_WRITE );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	write_count = file_stream_write(
+	               stream,
+	               data,
+	               32 );
+
+	file_stream_close(
+	 stream );
+
+	MSIECF_TEST_ASSERT_EQUAL_SIZE(
+	 "write_count",
+	 write_count,
+	 (size_t) 32 );
+
+	for( function_index = 0;
+	     function_index < number_of_functions;
+	     function_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 128;
+		     test_number++ )
+		{
+			msiecf_test_malloc_attempts_before_fail = test_number;
+
+			if( function_index == 0 )
+			{
+				result = libmsiecf_check_file_signature(
+				          filename,
+				          &error );
+			}
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+			else
+			{
+				result = libmsiecf_check_file_signature_wide(
+				          L"msiecf_test_support.tmp",
+				          &error );
+			}
+#endif
+			fault_was_used = ( msiecf_test_malloc_attempts_before_fail == -1 );
+
+			msiecf_test_malloc_attempts_before_fail = -1;
+
+			if( fault_was_used == 0 )
+			{
+				break;
+			}
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			MSIECF_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	remove(
+	 filename );
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+	remove(
+	 filename );
+#endif
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -764,6 +1061,10 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_set_codepage",
 	 msiecf_test_set_codepage );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_check_file_signature_errors",
+	 msiecf_test_check_file_signature_errors );
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 

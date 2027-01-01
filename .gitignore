@@ -161,6 +161,8 @@ stamp-h[1-9]
 /tests/msiecf_test_tools_getopt
 /tests/msiecf_test_tools_info_handle
 /tests/msiecf_test_tools_log_handle
+/tests/msiecf_test_tools_msiecfexport
+/tests/msiecf_test_tools_msiecfinfo
 /tests/msiecf_test_tools_output
 /tests/msiecf_test_tools_signal
 /tests/msiecf_test_url

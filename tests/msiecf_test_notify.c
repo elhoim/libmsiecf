@@ -27,9 +27,11 @@
 #include <stdlib.h>
 #endif
 
+#include "msiecf_test_libc.h"
 #include "msiecf_test_libcerror.h"
 #include "msiecf_test_libmsiecf.h"
 #include "msiecf_test_macros.h"
+#include "msiecf_test_memory.h"
 #include "msiecf_test_unused.h"
 
 /* Tests the libmsiecf_notify_set_verbose function
@@ -192,6 +194,105 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_MSIECF_TEST_LIBC )
+
+/* Tests the libmsiecf_notify functions with fclose failing
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_notify_stream_close_failure(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	result = libmsiecf_notify_stream_open(
+	          "notify_stream.log",
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases: the opened stream cannot be closed
+	 */
+	msiecf_test_fclose_attempts_before_fail = 0;
+
+	result = libmsiecf_notify_set_stream(
+	          stderr,
+	          &error );
+
+	msiecf_test_fclose_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	msiecf_test_fclose_attempts_before_fail = 0;
+
+	result = libmsiecf_notify_stream_close(
+	          &error );
+
+	msiecf_test_fclose_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libmsiecf_notify_stream_close(
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libmsiecf_notify_set_stream(
+	          NULL,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	libmsiecf_notify_stream_close(
+	 NULL );
+	libmsiecf_notify_set_stream(
+	 NULL,
+	 NULL );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_MSIECF_TEST_LIBC ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -222,6 +323,14 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_notify_stream_close",
 	 msiecf_test_notify_stream_close )
+
+#if defined( HAVE_MSIECF_TEST_LIBC )
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_notify_stream_close_failure",
+	 msiecf_test_notify_stream_close_failure );
+
+#endif /* defined( HAVE_MSIECF_TEST_LIBC ) */
 
 	return( EXIT_SUCCESS );
 

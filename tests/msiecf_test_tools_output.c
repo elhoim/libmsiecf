@@ -33,8 +33,10 @@
 #include <stdlib.h>
 #endif
 
+#include "msiecf_test_libc.h"
 #include "msiecf_test_libcerror.h"
 #include "msiecf_test_macros.h"
+#include "msiecf_test_memory.h"
 #include "msiecf_test_unused.h"
 
 #include "../msiecftools/msiecftools_output.h"
@@ -216,6 +218,72 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_MSIECF_TEST_LIBC )
+
+/* Tests the msiecftools_output_initialize function with setvbuf failing
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_output_initialize_failure(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+
+	/* Test error cases: setting the mode of stdout and of stderr fails
+	 */
+	msiecf_test_setvbuf_attempts_before_fail = 0;
+
+	result = msiecftools_output_initialize(
+	          _IONBF,
+	          &error );
+
+	msiecf_test_setvbuf_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	msiecf_test_setvbuf_attempts_before_fail = 1;
+
+	result = msiecftools_output_initialize(
+	          _IONBF,
+	          &error );
+
+	msiecf_test_setvbuf_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_MSIECF_TEST_LIBC ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -246,6 +314,14 @@ int main(
 	MSIECF_TEST_RUN(
 	 "msiecftools_output_version_detailed_fprint",
 	 msiecf_test_tools_output_version_detailed_fprint );
+
+#if defined( HAVE_MSIECF_TEST_LIBC )
+
+	MSIECF_TEST_RUN(
+	 "msiecftools_output_initialize_failure",
+	 msiecf_test_tools_output_initialize_failure );
+
+#endif /* defined( HAVE_MSIECF_TEST_LIBC ) */
 
 	return( EXIT_SUCCESS );
 

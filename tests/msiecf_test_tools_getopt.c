@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
@@ -330,6 +331,91 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the msiecftools_getopt_usage_fprint function with long argument names
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_getopt_usage_fprint_long_names(
+     void )
+{
+	msiecftools_option_t options[ 2 ] = {
+		{ 0, "source_with_a_name_that_is_much_longer_than_the_width_of_a_single_line_of_eighty_characters", "the source file" },
+		{ 0, "destination", "the destination file" } };
+
+	const char *expected_usage = \
+		"Usage: p\n"
+		"         source_with_a_name_that_is_much_longer_than_the_width_of_a_single_line_of_eighty_characters\n"
+		"         destination\n\n";
+
+	char data[ 256 ];
+
+	FILE *stream           = NULL;
+	size_t expected_length = 0;
+	size_t read_count      = 0;
+	int result             = 0;
+
+	stream = tmpfile();
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	/* Test regular cases
+	 */
+	msiecftools_getopt_usage_fprint(
+	 stream,
+	 "p",
+	 NULL,
+	 options,
+	 2 );
+
+	result = fseek(
+	          stream,
+	          0,
+	          SEEK_SET );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	expected_length = narrow_string_length(
+	                   expected_usage );
+
+	read_count = fread(
+	              data,
+	              1,
+	              expected_length,
+	              stream );
+
+	MSIECF_TEST_ASSERT_EQUAL_SIZE(
+	 "read_count",
+	 read_count,
+	 expected_length );
+
+	result = memory_compare(
+	          data,
+	          expected_usage,
+	          expected_length );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	fclose(
+	 stream );
+
+	return( 1 );
+
+on_error:
+	if( stream != NULL )
+	{
+		fclose(
+		 stream );
+	}
+	return( 0 );
+}
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -356,6 +442,10 @@ int main(
 	MSIECF_TEST_RUN(
 	 "msiecftools_getopt_get_options_string",
 	 msiecf_test_tools_getopt_get_options_string );
+
+	MSIECF_TEST_RUN(
+	 "msiecftools_getopt_usage_fprint_long_names",
+	 msiecf_test_tools_getopt_usage_fprint_long_names );
 
 	return( EXIT_SUCCESS );
 

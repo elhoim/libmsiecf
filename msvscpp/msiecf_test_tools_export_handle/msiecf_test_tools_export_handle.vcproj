@@ -184,11 +184,23 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\msiecf_test_libc.c"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\msiecf_test_memory.c"
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\msiecf_test_rwlock.c"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\msiecf_test_tools_export_handle.c"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\msiecf_test_tools_functions.c"
 				>
 			</File>
 		</Filter>
@@ -206,6 +218,10 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\msiecf_test_libc.h"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\msiecf_test_libcerror.h"
 				>
 			</File>
@@ -215,6 +231,14 @@
 			</File>
 			<File
 				RelativePath="..\..\tests\msiecf_test_memory.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\msiecf_test_rwlock.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\msiecf_test_tools_functions.h"
 				>
 			</File>
 			<File

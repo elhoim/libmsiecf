@@ -1260,6 +1260,340 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+
+/* Tests the libmsiecf_io_handle_read_record_scan function with every memory allocation failing once
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_io_handle_read_record_scan_faults(
+     void )
+{
+	uint8_t data[ 768 ];
+
+	int *fault_counters[ 2 ] = {
+		&msiecf_test_malloc_attempts_before_fail,
+		&msiecf_test_realloc_attempts_before_fail };
+
+	/* The number of initial entries determines which append needs to resize the array
+	 */
+	int numbers_of_initial_entries[ 3 ] = {
+		0, 15, 14 };
+
+	libbfio_handle_t *file_io_handle              = NULL;
+	libcdata_array_t *item_table                  = NULL;
+	libcdata_array_t *recovered_item_table        = NULL;
+	libcdata_range_list_t *unallocated_block_list = NULL;
+	libcerror_error_t *error                      = NULL;
+	libmsiecf_io_handle_t *io_handle              = NULL;
+	int fault_index                               = 0;
+	int fault_was_used                            = 0;
+	int initial_number_of_entries                 = 0;
+	int number_of_entries                         = 0;
+	int result                                    = 0;
+	int test_number                               = 0;
+
+	/* Initialize test
+	 * Offset 0 and 640: allocated REDR records. The range 128 to 640 is unallocated
+	 * and contains a REDR record, an URL record of 3 blocks that is partially
+	 * overwritten by a LEAK record and another REDR record
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  data,
+	  0,
+	  768 ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy",
+	 memory_copy(
+	  &( data[ 0 ] ),
+	  "REDR\x01",
+	  5 ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy",
+	 memory_copy(
+	  &( data[ 128 ] ),
+	  "REDR\x01",
+	  5 ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy",
+	 memory_copy(
+	  &( data[ 256 ] ),
+	  "URL \x03",
+	  5 ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy",
+	 memory_copy(
+	  &( data[ 384 ] ),
+	  "LEAK\x01",
+	  5 ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy",
+	 memory_copy(
+	  &( data[ 512 ] ),
+	  "REDR\x01",
+	  5 ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy",
+	 memory_copy(
+	  &( data[ 640 ] ),
+	  "REDR\x01",
+	  5 ) );
+
+	result = libmsiecf_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->file_size  = 768;
+	io_handle->block_size = 128;
+
+	result = msiecf_test_open_file_io_handle(
+	          &file_io_handle,
+	          data,
+	          768,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( fault_index = 0;
+	     fault_index < 6;
+	     fault_index++ )
+	{
+		initial_number_of_entries = numbers_of_initial_entries[ fault_index / 2 ];
+
+		for( test_number = 0;
+		     test_number < 128;
+		     test_number++ )
+		{
+			result = libcdata_array_initialize(
+			          &item_table,
+			          initial_number_of_entries,
+			          &error );
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libcdata_array_initialize(
+			          &recovered_item_table,
+			          initial_number_of_entries,
+			          &error );
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libcdata_range_list_initialize(
+			          &unallocated_block_list,
+			          &error );
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libcdata_range_list_insert_range(
+			          unallocated_block_list,
+			          128,
+			          512,
+			          NULL,
+			          NULL,
+			          NULL,
+			          &error );
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			*( fault_counters[ fault_index % 2 ] ) = test_number;
+
+			result = libmsiecf_io_handle_read_record_scan(
+			          item_table,
+			          recovered_item_table,
+			          io_handle,
+			          file_io_handle,
+			          0,
+			          unallocated_block_list,
+			          &error );
+
+			fault_was_used = ( *( fault_counters[ fault_index % 2 ] ) == -1 );
+
+			*( fault_counters[ fault_index % 2 ] ) = -1;
+
+			if( fault_was_used != 0 )
+			{
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				MSIECF_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			else
+			{
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libcdata_array_get_number_of_entries(
+				          item_table,
+				          &number_of_entries,
+				          &error );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "number_of_entries",
+				 number_of_entries,
+				 initial_number_of_entries + 2 );
+
+				result = libcdata_array_get_number_of_entries(
+				          recovered_item_table,
+				          &number_of_entries,
+				          &error );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "number_of_entries",
+				 number_of_entries,
+				 initial_number_of_entries + 4 );
+			}
+			result = libcdata_array_free(
+			          &item_table,
+			          (int (*)(intptr_t **, libcerror_error_t **)) &libmsiecf_item_descriptor_free,
+			          &error );
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libcdata_array_free(
+			          &recovered_item_table,
+			          (int (*)(intptr_t **, libcerror_error_t **)) &libmsiecf_item_descriptor_free,
+			          &error );
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = libcdata_range_list_free(
+			          &unallocated_block_list,
+			          NULL,
+			          &error );
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			if( fault_was_used == 0 )
+			{
+				break;
+			}
+		}
+		MSIECF_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 128 );
+	}
+	/* Clean up
+	 */
+	result = msiecf_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libmsiecf_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( unallocated_block_list != NULL )
+	{
+		libcdata_range_list_free(
+		 &unallocated_block_list,
+		 NULL,
+		 NULL );
+	}
+	if( recovered_item_table != NULL )
+	{
+		libcdata_array_free(
+		 &recovered_item_table,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libmsiecf_item_descriptor_free,
+		 NULL );
+	}
+	if( item_table != NULL )
+	{
+		libcdata_array_free(
+		 &item_table,
+		 (int (*)(intptr_t **, libcerror_error_t **)) &libmsiecf_item_descriptor_free,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libmsiecf_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
+
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 /* The main program
@@ -1298,6 +1632,14 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_io_handle_read_record_scan",
 	 msiecf_test_io_handle_read_record_scan );
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_io_handle_read_record_scan_faults",
+	 msiecf_test_io_handle_read_record_scan_faults );
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
 
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 

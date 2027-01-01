@@ -20,7 +20,9 @@
  */
 
 #include <common.h>
+#include <byte_stream.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -513,6 +515,221 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libmsiecf_hash_table_read_file_io_handle function with invalid records
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_hash_table_invalid_records(
+     void )
+{
+	uint8_t data[ 128 ];
+
+	/* The signature, number of blocks and resulting error code of the invalid records
+	 */
+	const char *signatures[ 3 ] = {
+		"HSAH", "HASH", "HASH" };
+
+	uint32_t numbers_of_blocks[ 3 ] = {
+		1, 0x00200000UL, 0 };
+
+	int error_codes[ 3 ] = {
+		LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE,
+		LIBCERROR_RUNTIME_ERROR_VALUE_EXCEEDS_MAXIMUM,
+		LIBCERROR_RUNTIME_ERROR_VALUE_EXCEEDS_MAXIMUM };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcdata_array_t *hash_table     = NULL;
+	libcerror_error_t *error         = NULL;
+	off64_t next_hash_table_offset   = 0;
+	int number_of_entries            = 0;
+	int result                       = 0;
+	int test_number                  = 0;
+
+	/* Initialize test
+	 */
+	result = libcdata_array_initialize(
+	          &hash_table,
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  data,
+	  0,
+	  128 ) );
+
+	result = msiecf_test_open_file_io_handle(
+	          &file_io_handle,
+	          data,
+	          128,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error case: the size of the record data is not a multitude of 8
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memcpy",
+	 memory_copy(
+	  data,
+	  "HASH\x02",
+	  5 ) );
+
+	result = libmsiecf_hash_table_read_file_io_handle(
+	          hash_table,
+	          &next_hash_table_offset,
+	          file_io_handle,
+	          0,
+	          10,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error cases
+	 */
+	result = libmsiecf_hash_table_read_file_io_handle(
+	          hash_table,
+	          &next_hash_table_offset,
+	          file_io_handle,
+	          0,
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "memcpy",
+		 memory_copy(
+		  data,
+		  signatures[ test_number ],
+		  4 ) );
+
+		byte_stream_copy_from_uint32_little_endian(
+		 &( data[ 4 ] ),
+		 numbers_of_blocks[ test_number ] );
+
+		result = libmsiecf_hash_table_read_file_io_handle(
+		          hash_table,
+		          &next_hash_table_offset,
+		          file_io_handle,
+		          0,
+		          128,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		result = libcerror_error_matches(
+		          error,
+		          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		          error_codes[ test_number ] );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		libcerror_error_free(
+		 &error );
+	}
+	result = libcdata_array_get_number_of_entries(
+	          hash_table,
+	          &number_of_entries,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "number_of_entries",
+	 number_of_entries,
+	 0 );
+
+	/* Clean up
+	 */
+	result = msiecf_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = libcdata_array_free(
+	          &hash_table,
+	          NULL,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( hash_table != NULL )
+	{
+		libcdata_array_free(
+		 &hash_table,
+		 NULL,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 /* The main program
@@ -535,6 +752,10 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_hash_table_read_file_io_handle",
 	 msiecf_test_hash_table_read_file_io_handle );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_hash_table_invalid_records",
+	 msiecf_test_hash_table_invalid_records );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 

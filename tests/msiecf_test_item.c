@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -33,6 +34,7 @@
 #include "msiecf_test_libmsiecf.h"
 #include "msiecf_test_macros.h"
 #include "msiecf_test_memory.h"
+#include "msiecf_test_rwlock.h"
 #include "msiecf_test_unused.h"
 
 #include "../libmsiecf/libmsiecf_io_handle.h"
@@ -1168,6 +1170,873 @@ on_error:
 	return( 0 );
 }
 
+/* Value free function that fails for testing libmsiecf_item_free
+ * Returns -1
+ */
+int msiecf_test_item_free_value_fail(
+     intptr_t **value,
+     libcerror_error_t **error )
+{
+	*value = NULL;
+
+	libcerror_error_set(
+	 error,
+	 LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	 LIBCERROR_RUNTIME_ERROR_FINALIZE_FAILED,
+	 "msiecf_test_item_free_value_fail: unable to free value." );
+
+	return( -1 );
+}
+
+/* Tests the libmsiecf_item functions on errors
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_item_errors(
+     void )
+{
+	libmsiecf_internal_item_t internal_item;
+	libmsiecf_item_descriptor_t item_descriptor;
+
+	libcerror_error_t *error         = NULL;
+	libmsiecf_io_handle_t *io_handle = NULL;
+	libmsiecf_item_t *item           = NULL;
+	size64_t size                    = 1;
+	off64_t offset                   = 1;
+	uint8_t value_8bit               = 1;
+	int result                       = 0;
+
+	/* Initialize test
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &internal_item,
+	  0,
+	  sizeof( libmsiecf_internal_item_t ) ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &item_descriptor,
+	  0,
+	  sizeof( libmsiecf_item_descriptor_t ) ) );
+
+	result = libmsiecf_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases: missing item descriptor
+	 */
+	result = libmsiecf_item_get_type(
+	          (libmsiecf_item_t *) &internal_item,
+	          &value_8bit,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_item_get_flags(
+	          (libmsiecf_item_t *) &internal_item,
+	          &value_8bit,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_item_get_offset(
+	          (libmsiecf_item_t *) &internal_item,
+	          &offset,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_item_get_offset_range(
+	          (libmsiecf_item_t *) &internal_item,
+	          &offset,
+	          &size,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_internal_item_read_values(
+	          &internal_item,
+	          io_handle,
+	          NULL,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_internal_item_read_values(
+	          &internal_item,
+	          NULL,
+	          NULL,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error cases: unsupported item type
+	 */
+	internal_item.item_descriptor = &item_descriptor;
+	item_descriptor.type          = LIBMSIECF_ITEM_TYPE_UNDEFINED;
+
+	result = libmsiecf_internal_item_read_values(
+	          &internal_item,
+	          io_handle,
+	          NULL,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error cases: value free function fails
+	 */
+	result = libmsiecf_item_initialize(
+	          &item,
+	          &item_descriptor,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	( (libmsiecf_internal_item_t *) item )->value      = (intptr_t *) &item_descriptor;
+	( (libmsiecf_internal_item_t *) item )->free_value = &msiecf_test_item_free_value_fail;
+
+	result = libmsiecf_item_free(
+	          &item,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	MSIECF_TEST_ASSERT_IS_NULL(
+	 "item",
+	 item );
+
+	result = libmsiecf_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* The output values are not changed
+	 */
+	MSIECF_TEST_ASSERT_EQUAL_UINT8(
+	 "value_8bit",
+	 value_8bit,
+	 (uint8_t) 1 );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT64(
+	 "offset",
+	 (int64_t) offset,
+	 (int64_t) 1 );
+
+	MSIECF_TEST_ASSERT_EQUAL_UINT64(
+	 "size",
+	 (uint64_t) size,
+	 (uint64_t) 1 );
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+
+	/* Test libmsiecf_item_initialize with malloc failing
+	 */
+	msiecf_test_malloc_attempts_before_fail = 0;
+
+	result = libmsiecf_item_initialize(
+	          &item,
+	          &item_descriptor,
+	          &error );
+
+	if( msiecf_test_malloc_attempts_before_fail != -1 )
+	{
+		msiecf_test_malloc_attempts_before_fail = -1;
+
+		if( item != NULL )
+		{
+			libmsiecf_item_free(
+			 &item,
+			 NULL );
+		}
+	}
+	else
+	{
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+
+	/* Test libmsiecf_item_initialize with memset failing
+	 */
+	msiecf_test_memset_attempts_before_fail = 0;
+
+	result = libmsiecf_item_initialize(
+	          &item,
+	          &item_descriptor,
+	          &error );
+
+	if( msiecf_test_memset_attempts_before_fail != -1 )
+	{
+		msiecf_test_memset_attempts_before_fail = -1;
+
+		if( item != NULL )
+		{
+			libmsiecf_item_free(
+			 &item,
+			 NULL );
+		}
+	}
+	else
+	{
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+
+	MSIECF_TEST_ASSERT_IS_NULL(
+	 "item",
+	 item );
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+
+	/* Test libmsiecf_item_initialize with pthread_rwlock_init failing
+	 */
+	msiecf_test_pthread_rwlock_init_attempts_before_fail = 0;
+
+	result = libmsiecf_item_initialize(
+	          &item,
+	          &item_descriptor,
+	          &error );
+
+	msiecf_test_pthread_rwlock_init_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	MSIECF_TEST_ASSERT_IS_NULL(
+	 "item",
+	 item );
+
+	/* Test libmsiecf_item_free with pthread_rwlock_destroy failing
+	 */
+	result = libmsiecf_item_initialize(
+	          &item,
+	          &item_descriptor,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	msiecf_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = libmsiecf_item_free(
+	          &item,
+	          &error );
+
+	msiecf_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	MSIECF_TEST_ASSERT_IS_NULL(
+	 "item",
+	 item );
+
+	/* Test the getters with pthread_rwlock functions failing
+	 */
+	result = libmsiecf_item_initialize(
+	          &item,
+	          &item_descriptor,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = 0;
+
+	result = libmsiecf_item_get_type(
+	          item,
+	          &value_8bit,
+	          &error );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = 0;
+
+	result = libmsiecf_item_get_flags(
+	          item,
+	          &value_8bit,
+	          &error );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = 0;
+
+	result = libmsiecf_item_get_offset(
+	          item,
+	          &offset,
+	          &error );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = 0;
+
+	result = libmsiecf_item_get_offset_range(
+	          item,
+	          &offset,
+	          &size,
+	          &error );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+
+	msiecf_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libmsiecf_item_get_type(
+	          item,
+	          &value_8bit,
+	          &error );
+
+	msiecf_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	msiecf_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libmsiecf_item_get_flags(
+	          item,
+	          &value_8bit,
+	          &error );
+
+	msiecf_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	msiecf_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libmsiecf_item_get_offset(
+	          item,
+	          &offset,
+	          &error );
+
+	msiecf_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	msiecf_test_pthread_rwlock_unlock_attempts_before_fail = 0;
+
+	result = libmsiecf_item_get_offset_range(
+	          item,
+	          &offset,
+	          &size,
+	          &error );
+
+	msiecf_test_pthread_rwlock_unlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif /* defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK ) */
+
+	result = libmsiecf_item_free(
+	          &item,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( HAVE_MSIECF_TEST_RWLOCK ) */
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( item != NULL )
+	{
+		libmsiecf_item_free(
+		 &item,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libmsiecf_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+/* Tests the libmsiecf_internal_item_read_values function with read and memory errors
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_item_read_values_errors(
+     void )
+{
+	uint8_t *data_values[ 3 ] = {
+		msiecf_test_item_leak_data1,
+		msiecf_test_item_redirected_data1,
+		msiecf_test_item_url_data1 };
+
+	size_t data_sizes[ 3 ] = {
+		384,
+		128,
+		512 };
+
+	uint8_t item_types[ 3 ] = {
+		LIBMSIECF_ITEM_TYPE_LEAK,
+		LIBMSIECF_ITEM_TYPE_REDIRECTED,
+		LIBMSIECF_ITEM_TYPE_URL };
+
+	libmsiecf_internal_item_t internal_item;
+	libmsiecf_item_descriptor_t item_descriptor;
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libmsiecf_io_handle_t *io_handle = NULL;
+	int result                       = 0;
+	int type_index                   = 0;
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+	int *fault_counters[ 4 ]         = {
+		&msiecf_test_malloc_attempts_before_fail,
+		&msiecf_test_memset_attempts_before_fail,
+		&msiecf_test_realloc_attempts_before_fail,
+		&msiecf_test_memcpy_attempts_before_fail };
+
+	/* A failing memcpy is only detected if it is not replaced by a compiler built-in
+	 */
+#if defined( OPTIMIZATION_DISABLED )
+	int number_of_faults             = 4;
+#else
+	int number_of_faults             = 3;
+#endif
+
+	int fault_index                  = 0;
+	int fault_was_used               = 0;
+	int test_number                  = 0;
+#endif
+
+	internal_item.value = NULL;
+
+	/* Initialize test
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &internal_item,
+	  0,
+	  sizeof( libmsiecf_internal_item_t ) ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &item_descriptor,
+	  0,
+	  sizeof( libmsiecf_item_descriptor_t ) ) );
+
+	result = libmsiecf_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->major_version = 5;
+	io_handle->minor_version = 2;
+
+	internal_item.item_descriptor = &item_descriptor;
+
+	for( type_index = 0;
+	     type_index < 3;
+	     type_index++ )
+	{
+		item_descriptor.type        = item_types[ type_index ];
+		item_descriptor.record_size = (size32_t) data_sizes[ type_index ];
+
+		/* Test error case: the record exceeds the end of the data
+		 */
+		result = msiecf_test_open_file_io_handle(
+		          &file_io_handle,
+		          data_values[ type_index ],
+		          64,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libmsiecf_internal_item_read_values(
+		          &internal_item,
+		          io_handle,
+		          file_io_handle,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		MSIECF_TEST_ASSERT_IS_NULL(
+		 "internal_item.value",
+		 internal_item.value );
+
+		result = msiecf_test_close_file_io_handle(
+		          &file_io_handle,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+
+		/* Test error cases: every memory function call fails once
+		 */
+		result = msiecf_test_open_file_io_handle(
+		          &file_io_handle,
+		          data_values[ type_index ],
+		          data_sizes[ type_index ],
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		for( fault_index = 0;
+		     fault_index < number_of_faults;
+		     fault_index++ )
+		{
+			for( test_number = 0;
+			     test_number < 128;
+			     test_number++ )
+			{
+				*( fault_counters[ fault_index ] ) = test_number;
+
+				result = libmsiecf_internal_item_read_values(
+				          &internal_item,
+				          io_handle,
+				          file_io_handle,
+				          &error );
+
+				fault_was_used = ( *( fault_counters[ fault_index ] ) == -1 );
+
+				*( fault_counters[ fault_index ] ) = -1;
+
+				if( fault_was_used == 0 )
+				{
+					break;
+				}
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 -1 );
+
+				MSIECF_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+
+				MSIECF_TEST_ASSERT_IS_NULL(
+				 "internal_item.value",
+				 internal_item.value );
+			}
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+
+			result = internal_item.free_value(
+			          &( internal_item.value ),
+			          &error );
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 1 );
+		}
+		result = msiecf_test_close_file_io_handle(
+		          &file_io_handle,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
+	}
+	/* Clean up
+	 */
+	result = libmsiecf_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( internal_item.value != NULL )
+	{
+		internal_item.free_value(
+		 &( internal_item.value ),
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libmsiecf_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 /* The main program
@@ -1313,6 +2182,14 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_internal_item_read_values",
 	 msiecf_test_item_read_values );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_item_errors",
+	 msiecf_test_item_errors );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_internal_item_read_values_errors",
+	 msiecf_test_item_read_values_errors );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 

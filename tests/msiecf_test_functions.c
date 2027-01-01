@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <narrow_string.h>
 #include <system_string.h>
 #include <types.h>
@@ -30,10 +31,12 @@
 #include <stdlib.h>
 #endif
 
+#include "msiecf_test_functions.h"
 #include "msiecf_test_libbfio.h"
 #include "msiecf_test_libcerror.h"
 #include "msiecf_test_libclocale.h"
 #include "msiecf_test_libuna.h"
+#include "msiecf_test_unused.h"
 
 /* Retrieves source as a narrow string
  * Returns 1 if successful or -1 on error
@@ -560,3 +563,151 @@ int msiecf_test_close_file_io_handle(
 	return( result );
 }
 
+/* Opens a faulty IO handle
+ * Returns 1 if successful or -1 on error
+ */
+int msiecf_test_faulty_io_handle_open(
+     msiecf_test_faulty_io_handle_t *io_handle,
+     int access_flags,
+     libcerror_error_t **error )
+{
+	if( ( io_handle->open_fails != 0 )
+	 || ( ( access_flags & LIBBFIO_ACCESS_FLAG_READ ) == 0 ) )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_OPEN_FAILED,
+		 "msiecf_test_faulty_io_handle_open: unable to open." );
+
+		return( -1 );
+	}
+	io_handle->is_open = 1;
+
+	return( 1 );
+}
+
+/* Closes a faulty IO handle
+ * Returns 0 if successful or -1 on error
+ */
+int msiecf_test_faulty_io_handle_close(
+     msiecf_test_faulty_io_handle_t *io_handle,
+     libcerror_error_t **error )
+{
+	io_handle->is_open = 0;
+
+	if( io_handle->close_fails != 0 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_CLOSE_FAILED,
+		 "msiecf_test_faulty_io_handle_close: unable to close." );
+
+		return( -1 );
+	}
+	return( 0 );
+}
+
+/* Reads from a faulty IO handle
+ * Returns the number of bytes read or -1 on error
+ */
+ssize_t msiecf_test_faulty_io_handle_read(
+         msiecf_test_faulty_io_handle_t *io_handle,
+         uint8_t *buffer,
+         size_t size,
+         libcerror_error_t **error MSIECF_TEST_ATTRIBUTE_UNUSED )
+{
+	size_t read_size = 0;
+
+	MSIECF_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( io_handle->offset < (off64_t) io_handle->data_size )
+	{
+		read_size = io_handle->data_size - (size_t) io_handle->offset;
+	}
+	if( read_size > size )
+	{
+		read_size = size;
+	}
+	if( read_size > 0 )
+	{
+		if( memory_copy(
+		     buffer,
+		     &( io_handle->data[ io_handle->offset ] ),
+		     read_size ) == NULL )
+		{
+			return( -1 );
+		}
+		io_handle->offset += (off64_t) read_size;
+	}
+	return( (ssize_t) read_size );
+}
+
+/* Seeks an offset in a faulty IO handle
+ * Returns the offset if successful or -1 on error
+ */
+off64_t msiecf_test_faulty_io_handle_seek_offset(
+         msiecf_test_faulty_io_handle_t *io_handle,
+         off64_t offset,
+         int whence,
+         libcerror_error_t **error MSIECF_TEST_ATTRIBUTE_UNUSED )
+{
+	MSIECF_TEST_UNREFERENCED_PARAMETER( error )
+
+	if( whence == SEEK_CUR )
+	{
+		offset += io_handle->offset;
+	}
+	else if( whence == SEEK_END )
+	{
+		offset += (off64_t) io_handle->data_size;
+	}
+	io_handle->offset = offset;
+
+	return( offset );
+}
+
+/* Determines if a faulty IO handle is open
+ * Returns 1 if open, 0 if not or -1 on error
+ */
+int msiecf_test_faulty_io_handle_is_open(
+     msiecf_test_faulty_io_handle_t *io_handle,
+     libcerror_error_t **error )
+{
+	if( io_handle->is_open == -1 )
+	{
+		libcerror_error_set(
+		 error,
+		 LIBCERROR_ERROR_DOMAIN_IO,
+		 LIBCERROR_IO_ERROR_GENERIC,
+		 "msiecf_test_faulty_io_handle_is_open: unable to determine if open." );
+	}
+	return( io_handle->is_open );
+}
+
+/* Creates a file IO handle of which the functions can be made to fail
+ * The IO handle is managed by the caller
+ * Returns 1 if successful or -1 on error
+ */
+int msiecf_test_faulty_file_io_handle_initialize(
+     libbfio_handle_t **file_io_handle,
+     msiecf_test_faulty_io_handle_t *io_handle,
+     libcerror_error_t **error )
+{
+	return( libbfio_handle_initialize(
+	         file_io_handle,
+	         (intptr_t *) io_handle,
+	         NULL,
+	         NULL,
+	         (int (*)(intptr_t *, int, libcerror_error_t **)) &msiecf_test_faulty_io_handle_open,
+	         (int (*)(intptr_t *, libcerror_error_t **)) &msiecf_test_faulty_io_handle_close,
+	         (ssize_t (*)(intptr_t *, uint8_t *, size_t, libcerror_error_t **)) &msiecf_test_faulty_io_handle_read,
+	         NULL,
+	         (off64_t (*)(intptr_t *, off64_t, int, libcerror_error_t **)) &msiecf_test_faulty_io_handle_seek_offset,
+	         NULL,
+	         (int (*)(intptr_t *, libcerror_error_t **)) &msiecf_test_faulty_io_handle_is_open,
+	         NULL,
+	         0,
+	         error ) );
+}

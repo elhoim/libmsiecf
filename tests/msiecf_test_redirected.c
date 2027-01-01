@@ -1008,6 +1008,195 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the redirected functions on an item without item descriptor, of another type or without values
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_redirected_invalid_item(
+     void )
+{
+	uint16_t utf16_string[ 16 ];
+	uint8_t string[ 16 ];
+
+	libmsiecf_internal_item_t internal_item;
+	libmsiecf_item_descriptor_t item_descriptor;
+	libmsiecf_redirected_values_t redirected_values;
+
+	libcerror_error_t *error = NULL;
+	size_t value_size        = 1;
+	int result               = 0;
+	int test_number          = 0;
+
+	/* Initialize test
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &internal_item,
+	  0,
+	  sizeof( libmsiecf_internal_item_t ) ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &item_descriptor,
+	  0,
+	  sizeof( libmsiecf_item_descriptor_t ) ) );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &redirected_values,
+	  0,
+	  sizeof( libmsiecf_redirected_values_t ) ) );
+
+	/* Test error cases
+	 */
+	for( test_number = 0;
+	     test_number < 3;
+	     test_number++ )
+	{
+		/* 0: missing item descriptor, 1: unsupported item type, 2: missing item values
+		 */
+		internal_item.item_descriptor = NULL;
+
+		if( test_number > 0 )
+		{
+			internal_item.item_descriptor = &item_descriptor;
+		}
+		item_descriptor.type = LIBMSIECF_ITEM_TYPE_REDIRECTED;
+
+		internal_item.value = NULL;
+
+		if( test_number == 1 )
+		{
+			/* The values are set so that only the type is invalid
+			 */
+			internal_item.value  = (intptr_t *) &redirected_values;
+			item_descriptor.type = LIBMSIECF_ITEM_TYPE_URL;
+		}
+		result = libmsiecf_redirected_get_location_size(
+		          (libmsiecf_item_t *) &internal_item,
+		          &value_size,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libmsiecf_redirected_get_location(
+		          (libmsiecf_item_t *) &internal_item,
+		          (char *) string,
+		          16,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libmsiecf_redirected_get_utf8_location_size(
+		          (libmsiecf_item_t *) &internal_item,
+		          &value_size,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libmsiecf_redirected_get_utf8_location(
+		          (libmsiecf_item_t *) &internal_item,
+		          string,
+		          16,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libmsiecf_redirected_get_utf16_location_size(
+		          (libmsiecf_item_t *) &internal_item,
+		          &value_size,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libmsiecf_redirected_get_utf16_location(
+		          (libmsiecf_item_t *) &internal_item,
+		          utf16_string,
+		          16,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	/* The output values are not changed
+	 */
+	MSIECF_TEST_ASSERT_EQUAL_SIZE(
+	 "value_size",
+	 value_size,
+	 (size_t) 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 /* The main program
@@ -1037,6 +1226,10 @@ int main(
 #if defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT )
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_redirected_invalid_item",
+	 msiecf_test_redirected_invalid_item );
 
 	/* Initialize item for tests
 	 */

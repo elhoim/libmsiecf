@@ -58,6 +58,8 @@ check_PROGRAMS = \
 	msiecf_test_tools_getopt \
 	msiecf_test_tools_info_handle \
 	msiecf_test_tools_log_handle \
+	msiecf_test_tools_msiecfexport \
+	msiecf_test_tools_msiecfinfo \
 	msiecf_test_tools_output \
 	msiecf_test_tools_signal \
 	msiecf_test_url \
@@ -134,13 +136,16 @@ msiecf_test_file_SOURCES = \
 	msiecf_test_functions.c msiecf_test_functions.h \
 	msiecf_test_getopt.c msiecf_test_getopt.h \
 	msiecf_test_libbfio.h \
+	msiecf_test_libc.c msiecf_test_libc.h \
 	msiecf_test_libcerror.h \
 	msiecf_test_libclocale.h \
 	msiecf_test_libcnotify.h \
 	msiecf_test_libmsiecf.h \
 	msiecf_test_libuna.h \
 	msiecf_test_macros.h \
-	msiecf_test_memory.c msiecf_test_memory.h
+	msiecf_test_memory.c msiecf_test_memory.h \
+	msiecf_test_rwlock.c msiecf_test_rwlock.h \
+	msiecf_test_unused.h
 
 msiecf_test_file_LDADD = \
 	@LIBBFIO_LIBADD@ \
@@ -244,6 +249,7 @@ msiecf_test_item_SOURCES = \
 	msiecf_test_libmsiecf.h \
 	msiecf_test_macros.h \
 	msiecf_test_memory.c msiecf_test_memory.h \
+	msiecf_test_rwlock.c msiecf_test_rwlock.h \
 	msiecf_test_unused.h
 
 msiecf_test_item_LDADD = \
@@ -256,7 +262,8 @@ msiecf_test_item_LDADD = \
 	@LIBCLOCALE_LIBADD@ \
 	@LIBCDATA_LIBADD@ \
 	../libmsiecf/libmsiecf.la \
-	@LIBCERROR_LIBADD@
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@
 
 msiecf_test_item_descriptor_SOURCES = \
 	msiecf_test_item_descriptor.c \
@@ -304,9 +311,11 @@ msiecf_test_leak_values_LDADD = \
 	@LIBCERROR_LIBADD@
 
 msiecf_test_notify_SOURCES = \
+	msiecf_test_libc.c msiecf_test_libc.h \
 	msiecf_test_libcerror.h \
 	msiecf_test_libmsiecf.h \
 	msiecf_test_macros.h \
+	msiecf_test_memory.h \
 	msiecf_test_notify.c \
 	msiecf_test_unused.h
 
@@ -388,10 +397,13 @@ msiecf_test_support_LDADD = \
 msiecf_test_tools_export_handle_SOURCES = \
 	../msiecftools/export_handle.c ../msiecftools/export_handle.h \
 	../msiecftools/log_handle.c ../msiecftools/log_handle.h \
+	msiecf_test_libc.c msiecf_test_libc.h \
 	msiecf_test_libcerror.h \
 	msiecf_test_macros.h \
 	msiecf_test_memory.c msiecf_test_memory.h \
+	msiecf_test_rwlock.c msiecf_test_rwlock.h \
 	msiecf_test_tools_export_handle.c \
+	msiecf_test_tools_functions.c msiecf_test_tools_functions.h \
 	msiecf_test_unused.h
 
 msiecf_test_tools_export_handle_LDADD = \
@@ -400,7 +412,8 @@ msiecf_test_tools_export_handle_LDADD = \
 	@LIBCNOTIFY_LIBADD@ \
 	@LIBCLOCALE_LIBADD@ \
 	../libmsiecf/libmsiecf.la \
-	@LIBCERROR_LIBADD@
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@
 
 msiecf_test_tools_getopt_SOURCES = \
 	../msiecftools/msiecftools_getopt.c ../msiecftools/msiecftools_getopt.h \
@@ -418,6 +431,7 @@ msiecf_test_tools_info_handle_SOURCES = \
 	msiecf_test_libcerror.h \
 	msiecf_test_macros.h \
 	msiecf_test_memory.c msiecf_test_memory.h \
+	msiecf_test_rwlock.c msiecf_test_rwlock.h \
 	msiecf_test_tools_info_handle.c \
 	msiecf_test_unused.h
 
@@ -425,10 +439,12 @@ msiecf_test_tools_info_handle_LDADD = \
 	@LIBFDATETIME_LIBADD@ \
 	@LIBCLOCALE_LIBADD@ \
 	../libmsiecf/libmsiecf.la \
-	@LIBCERROR_LIBADD@
+	@LIBCERROR_LIBADD@ \
+	@PTHREAD_LIBADD@
 
 msiecf_test_tools_log_handle_SOURCES = \
 	../msiecftools/log_handle.c ../msiecftools/log_handle.h \
+	msiecf_test_libc.c msiecf_test_libc.h \
 	msiecf_test_libcerror.h \
 	msiecf_test_macros.h \
 	msiecf_test_memory.c msiecf_test_memory.h \
@@ -439,10 +455,75 @@ msiecf_test_tools_log_handle_LDADD = \
 	../libmsiecf/libmsiecf.la \
 	@LIBCERROR_LIBADD@
 
+msiecf_test_tools_msiecfexport_CPPFLAGS = \
+	$(AM_CPPFLAGS) \
+	-Dmain=msiecfexport_main \
+	-Dwmain=msiecfexport_main
+
+msiecf_test_tools_msiecfexport_SOURCES = \
+	../msiecftools/export_handle.c ../msiecftools/export_handle.h \
+	../msiecftools/log_handle.c ../msiecftools/log_handle.h \
+	../msiecftools/msiecfexport.c \
+	../msiecftools/msiecftools_getopt.c ../msiecftools/msiecftools_getopt.h \
+	../msiecftools/msiecftools_output.c ../msiecftools/msiecftools_output.h \
+	../msiecftools/msiecftools_signal.c ../msiecftools/msiecftools_signal.h \
+	msiecf_test_libc.c msiecf_test_libc.h \
+	msiecf_test_libcerror.h \
+	msiecf_test_libmsiecf.h \
+	msiecf_test_macros.h \
+	msiecf_test_memory.c msiecf_test_memory.h \
+	msiecf_test_rwlock.c msiecf_test_rwlock.h \
+	msiecf_test_tools_functions.c msiecf_test_tools_functions.h \
+	msiecf_test_tools_msiecfexport.c \
+	msiecf_test_unused.h
+
+msiecf_test_tools_msiecfexport_LDADD = \
+	@LIBFDATETIME_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	../libmsiecf/libmsiecf.la \
+	@LIBCERROR_LIBADD@ \
+	@LIBINTL@ \
+	@PTHREAD_LIBADD@
+
+msiecf_test_tools_msiecfinfo_CPPFLAGS = \
+	$(AM_CPPFLAGS) \
+	-Dmain=msiecfinfo_main \
+	-Dwmain=msiecfinfo_main
+
+msiecf_test_tools_msiecfinfo_SOURCES = \
+	../msiecftools/info_handle.c ../msiecftools/info_handle.h \
+	../msiecftools/msiecfinfo.c \
+	../msiecftools/msiecftools_getopt.c ../msiecftools/msiecftools_getopt.h \
+	../msiecftools/msiecftools_output.c ../msiecftools/msiecftools_output.h \
+	../msiecftools/msiecftools_signal.c ../msiecftools/msiecftools_signal.h \
+	msiecf_test_libc.c msiecf_test_libc.h \
+	msiecf_test_libcerror.h \
+	msiecf_test_libmsiecf.h \
+	msiecf_test_macros.h \
+	msiecf_test_memory.c msiecf_test_memory.h \
+	msiecf_test_rwlock.c msiecf_test_rwlock.h \
+	msiecf_test_tools_functions.c msiecf_test_tools_functions.h \
+	msiecf_test_tools_msiecfinfo.c \
+	msiecf_test_unused.h
+
+msiecf_test_tools_msiecfinfo_LDADD = \
+	@LIBFDATETIME_LIBADD@ \
+	@LIBUNA_LIBADD@ \
+	@LIBCNOTIFY_LIBADD@ \
+	@LIBCLOCALE_LIBADD@ \
+	../libmsiecf/libmsiecf.la \
+	@LIBCERROR_LIBADD@ \
+	@LIBINTL@ \
+	@PTHREAD_LIBADD@
+
 msiecf_test_tools_output_SOURCES = \
 	../msiecftools/msiecftools_output.c ../msiecftools/msiecftools_output.h \
+	msiecf_test_libc.c msiecf_test_libc.h \
 	msiecf_test_libcerror.h \
 	msiecf_test_macros.h \
+	msiecf_test_memory.h \
 	msiecf_test_tools_output.c \
 	msiecf_test_unused.h
 
@@ -453,8 +534,10 @@ msiecf_test_tools_output_LDADD = \
 
 msiecf_test_tools_signal_SOURCES = \
 	../msiecftools/msiecftools_signal.c ../msiecftools/msiecftools_signal.h \
+	msiecf_test_libc.c msiecf_test_libc.h \
 	msiecf_test_libcerror.h \
 	msiecf_test_macros.h \
+	msiecf_test_memory.h \
 	msiecf_test_tools_signal.c \
 	msiecf_test_unused.h
 
@@ -466,6 +549,7 @@ msiecf_test_url_SOURCES = \
 	msiecf_test_libcerror.h \
 	msiecf_test_libmsiecf.h \
 	msiecf_test_macros.h \
+	msiecf_test_memory.c msiecf_test_memory.h \
 	msiecf_test_unused.h \
 	msiecf_test_url.c
 

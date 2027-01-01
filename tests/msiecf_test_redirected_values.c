@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -684,6 +685,39 @@ int msiecf_test_redirected_values_read_file_io_handle(
 	MSIECF_TEST_ASSERT_IS_NOT_NULL(
 	 "error",
 	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_redirected_values_read_file_io_handle(
+	          redirected_values,
+	          file_io_handle,
+	          0,
+	          (size32_t) MEMORY_MAXIMUM_ALLOCATION_SIZE + 8,
+	          LIBMSIECF_CODEPAGE_WINDOWS_1252,
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	/* Make sure the function failed on the intended check
+	 */
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	          LIBCERROR_RUNTIME_ERROR_VALUE_EXCEEDS_MAXIMUM );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
 
 	libcerror_error_free(
 	 &error );

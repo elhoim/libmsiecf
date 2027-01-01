@@ -36,7 +36,11 @@
 #include "msiecf_test_libcerror.h"
 #include "msiecf_test_macros.h"
 #include "msiecf_test_memory.h"
+#include "msiecf_test_rwlock.h"
+#include "msiecf_test_tools_functions.h"
 #include "msiecf_test_unused.h"
+
+#include "../libmsiecf/libmsiecf_file.h"
 
 #include "../msiecftools/export_handle.h"
 #include "../msiecftools/log_handle.h"
@@ -1310,6 +1314,1153 @@ on_error:
 	return( 0 );
 }
 
+/* Initializes the data of a file with an empty HASH record at 0x4000
+ * Blocks 0 to 15, up to 0x4800, are allocated and blocks 16 to 31 are unallocated
+ * Returns 1 if successful or -1 on error
+ */
+int msiecf_test_tools_export_handle_initialize_data(
+     uint8_t *data )
+{
+	if( memory_set(
+	     data,
+	     0,
+	     0x5000 ) == NULL )
+	{
+		return( -1 );
+	}
+	if( memory_copy(
+	     data,
+	     "Client UrlCache MMF Ver 5.2",
+	     28 ) == NULL )
+	{
+		return( -1 );
+	}
+	/* The file size, hash table offset, number of blocks and number of allocated blocks
+	 */
+	byte_stream_copy_from_uint32_little_endian(
+	 &( data[ 28 ] ),
+	 0x5000 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( data[ 32 ] ),
+	 0x4000 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( data[ 36 ] ),
+	 32 );
+	byte_stream_copy_from_uint32_little_endian(
+	 &( data[ 40 ] ),
+	 16 );
+
+	/* The allocation table
+	 */
+	data[ 0x250 ] = 0xff;
+	data[ 0x251 ] = 0xff;
+
+	if( memory_copy(
+	     &( data[ 0x4000 ] ),
+	     "HASH\x01",
+	     5 ) == NULL )
+	{
+		return( -1 );
+	}
+	return( 1 );
+}
+
+/* Creates a file with URL and LEAK records that refer to a cache directory that does not exist
+ * and an unallocated URL record that is partially overwritten by a REDR record
+ * Returns 1 if successful or -1 on error
+ */
+int msiecf_test_tools_export_handle_create_test_file_invalid_index(
+     const char *filename )
+{
+	/* The record offsets and signatures, the records at 0x4800 and beyond are unallocated
+	 */
+	size_t record_offsets[ 3 ] = {
+		0x4080, 0x4180, 0x4800 };
+
+	const char *signatures[ 3 ] = {
+		"URL ", "LEAK", "LEAK" };
+
+	uint8_t data[ 0x5000 ];
+
+	int record_index = 0;
+
+	if( msiecf_test_tools_export_handle_initialize_data(
+	     data ) != 1 )
+	{
+		return( -1 );
+	}
+	for( record_index = 0;
+	     record_index < 3;
+	     record_index++ )
+	{
+		if( memory_copy(
+		     &( data[ record_offsets[ record_index ] ] ),
+		     signatures[ record_index ],
+		     4 ) == NULL )
+		{
+			return( -1 );
+		}
+		/* The number of blocks and the cache directory index
+		 */
+		data[ record_offsets[ record_index ] + 4 ]  = 2;
+		data[ record_offsets[ record_index ] + 56 ] = 5;
+	}
+	/* The URL record of 3 blocks is overwritten from its second block on
+	 */
+	if( memory_copy(
+	     &( data[ 0x4900 ] ),
+	     "URL \x03",
+	     5 ) == NULL )
+	{
+		return( -1 );
+	}
+	if( memory_copy(
+	     &( data[ 0x4980 ] ),
+	     "REDR\x01",
+	     5 ) == NULL )
+	{
+		return( -1 );
+	}
+	return( msiecf_test_tools_write_file(
+	         filename,
+	         data,
+	         0x5000 ) );
+}
+
+/* Tests the export_handle functions on errors
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_export_handle_errors(
+     void )
+{
+	const char *filename           = "msiecf_test_tools_export_errors.tmp";
+	FILE *stream                   = NULL;
+	export_handle_t *export_handle = NULL;
+	libcerror_error_t *error       = NULL;
+	log_handle_t *log_handle       = NULL;
+	libmsiecf_file_t *input_file   = NULL;
+	libmsiecf_item_t *item         = NULL;
+	int result                     = 0;
+
+	/* Initialize test
+	 */
+	result = msiecf_test_tools_export_handle_create_test_file_invalid_index(
+	          filename );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = export_handle_initialize(
+	          &export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = log_handle_initialize(
+	          &log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	stream = tmpfile();
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	export_handle->notify_stream = stream;
+
+	/* Test error cases: the input file is missing
+	 */
+	input_file                = export_handle->input_file;
+	export_handle->input_file = NULL;
+
+	result = export_handle_open(
+	          export_handle,
+	          _SYSTEM_STRING( "msiecf_test_tools_export_errors.tmp" ),
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	export_handle->input_file = input_file;
+
+	/* Test error cases: the input file is not open
+	 */
+	export_handle->export_mode = EXPORT_MODE_ALL;
+
+	result = export_handle_export_file(
+	          export_handle,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	export_handle->export_mode = EXPORT_MODE_RECOVERED;
+
+	result = export_handle_export_file(
+	          export_handle,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error case: unsupported ASCII codepage
+	 */
+	export_handle->ascii_codepage = -1;
+
+	result = export_handle_open(
+	          export_handle,
+	          _SYSTEM_STRING( "msiecf_test_tools_export_errors.tmp" ),
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	export_handle->ascii_codepage = LIBMSIECF_CODEPAGE_WINDOWS_1252;
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+
+	/* Test error case: the format version cannot be retrieved
+	 */
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = 0;
+
+	result = export_handle_open(
+	          export_handle,
+	          _SYSTEM_STRING( "msiecf_test_tools_export_errors.tmp" ),
+	          &error );
+
+	msiecf_test_pthread_rwlock_rdlock_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = export_handle_close(
+	          export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+#endif /* defined( HAVE_MSIECF_TEST_RWLOCK ) */
+
+	result = export_handle_open(
+	          export_handle,
+	          _SYSTEM_STRING( "msiecf_test_tools_export_errors.tmp" ),
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases: item of another type
+	 */
+	result = libmsiecf_file_get_item_by_index(
+	          export_handle->input_file,
+	          0,
+	          &item,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = export_handle_export_item_leak(
+	          export_handle,
+	          item,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = export_handle_export_item_redirected(
+	          export_handle,
+	          item,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_item_free(
+	          &item,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libmsiecf_file_get_item_by_index(
+	          export_handle->input_file,
+	          1,
+	          &item,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = export_handle_export_item_url(
+	          export_handle,
+	          item,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_item_free(
+	          &item,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases: missing item
+	 */
+	result = export_handle_export_item_leak(
+	          export_handle,
+	          NULL,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = export_handle_export_item_redirected(
+	          export_handle,
+	          NULL,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = export_handle_export_item_url(
+	          export_handle,
+	          NULL,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test items that cannot be exported: the export continues with the next item
+	 */
+	export_handle->export_mode = EXPORT_MODE_ALL;
+
+	result = export_handle_export_file(
+	          export_handle,
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = msiecf_test_tools_stream_contains(
+	          stream,
+	          "Unable to export item 0 out of 2." );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = msiecf_test_tools_stream_contains(
+	          stream,
+	          "Unable to export item 1 out of 2." );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = msiecf_test_tools_stream_contains(
+	          stream,
+	          "Unable to export recovered item 0 out of 3." );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = msiecf_test_tools_stream_contains(
+	          stream,
+	          "Offset range\t\t: 18688 - 18816 (128) (partial)" );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = export_handle_close(
+	          export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Clean up
+	 */
+	fclose(
+	 stream );
+
+	stream = NULL;
+
+	result = log_handle_free(
+	          &log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+
+	/* Test error case: the input file cannot be freed
+	 */
+	msiecf_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = export_handle_free(
+	          &export_handle,
+	          &error );
+
+	msiecf_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	MSIECF_TEST_ASSERT_IS_NULL(
+	 "export_handle",
+	 export_handle );
+
+#else
+
+	result = export_handle_free(
+	          &export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( HAVE_MSIECF_TEST_RWLOCK ) */
+
+	remove(
+	 filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( item != NULL )
+	{
+		libmsiecf_item_free(
+		 &item,
+		 NULL );
+	}
+	if( stream != NULL )
+	{
+		fclose(
+		 stream );
+	}
+	if( log_handle != NULL )
+	{
+		log_handle_free(
+		 &log_handle,
+		 NULL );
+	}
+	if( export_handle != NULL )
+	{
+		export_handle_free(
+		 &export_handle,
+		 NULL );
+	}
+	remove(
+	 filename );
+
+	return( 0 );
+}
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+
+/* Tests export_handle_export_file with every memory function call failing once
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_export_handle_export_faults(
+     void )
+{
+	int *fault_counters[ 5 ];
+
+	const char *filename           = "msiecf_test_tools_export_faults.tmp";
+	FILE *stream                   = NULL;
+	export_handle_t *export_handle = NULL;
+	libcerror_error_t *error       = NULL;
+	log_handle_t *log_handle       = NULL;
+	int fault_index                = 0;
+	int fault_was_used             = 0;
+	int number_of_faults           = 0;
+	int result                     = 0;
+	int test_number                = 0;
+
+	fault_counters[ number_of_faults++ ] = &msiecf_test_malloc_attempts_before_fail;
+	fault_counters[ number_of_faults++ ] = &msiecf_test_memset_attempts_before_fail;
+	fault_counters[ number_of_faults++ ] = &msiecf_test_realloc_attempts_before_fail;
+
+#if defined( OPTIMIZATION_DISABLED )
+	/* A failing memcpy is only detected if it is not replaced by a compiler built-in
+	 */
+	fault_counters[ number_of_faults++ ] = &msiecf_test_memcpy_attempts_before_fail;
+#endif
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+	fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_destroy_attempts_before_fail;
+#endif
+
+	/* Initialize test
+	 */
+	result = msiecf_test_tools_export_handle_create_test_file_v52(
+	          filename );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = export_handle_initialize(
+	          &export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = log_handle_initialize(
+	          &log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	export_handle->export_mode = EXPORT_MODE_ALL;
+
+	result = export_handle_open(
+	          export_handle,
+	          _SYSTEM_STRING( "msiecf_test_tools_export_faults.tmp" ),
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( fault_index = 0;
+	     fault_index < number_of_faults;
+	     fault_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 4096;
+		     test_number++ )
+		{
+			stream = tmpfile();
+
+			MSIECF_TEST_ASSERT_IS_NOT_NULL(
+			 "stream",
+			 stream );
+
+			/* Make sure the stream buffer is allocated before a function is made to fail
+			 */
+			fprintf(
+			 stream,
+			 "\n" );
+
+			export_handle->notify_stream = stream;
+
+			*( fault_counters[ fault_index ] ) = test_number;
+
+			result = export_handle_export_file(
+			          export_handle,
+			          log_handle,
+			          &error );
+
+			fault_was_used = ( *( fault_counters[ fault_index ] ) == -1 );
+
+			*( fault_counters[ fault_index ] ) = -1;
+
+			if( result == -1 )
+			{
+				MSIECF_TEST_ASSERT_IS_NOT_NULL(
+				 "error",
+				 error );
+
+				libcerror_error_free(
+				 &error );
+			}
+			else
+			{
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = msiecf_test_tools_stream_contains(
+				          stream,
+				          "Unable to export" );
+
+				/* A failure is either returned or reported in the output
+				 */
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 fault_was_used );
+			}
+			result = fclose(
+			          stream );
+
+			stream = NULL;
+
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 0 );
+
+			if( fault_was_used == 0 )
+			{
+				break;
+			}
+		}
+		MSIECF_TEST_ASSERT_LESS_THAN_INT(
+		 "test_number",
+		 test_number,
+		 4096 );
+	}
+	result = export_handle_close(
+	          export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Clean up
+	 */
+	result = log_handle_free(
+	          &log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = export_handle_free(
+	          &export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( stream != NULL )
+	{
+		fclose(
+		 stream );
+	}
+	if( log_handle != NULL )
+	{
+		log_handle_free(
+		 &log_handle,
+		 NULL );
+	}
+	if( export_handle != NULL )
+	{
+		export_handle_free(
+		 &export_handle,
+		 NULL );
+	}
+	remove(
+	 filename );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
+
+/* Creates a file with one URL record with a date and time value that is out of range
+ * Returns 1 if successful or -1 on error
+ */
+int msiecf_test_tools_export_handle_create_test_file_invalid_time(
+     const char *filename,
+     char minor_version,
+     size_t value_offset,
+     size_t value_size,
+     uint64_t value )
+{
+	uint8_t data[ 0x5000 ];
+
+	if( msiecf_test_tools_export_handle_initialize_data(
+	     data ) != 1 )
+	{
+		return( -1 );
+	}
+	if( minor_version == '7' )
+	{
+		data[ 24 ] = '4';
+		data[ 26 ] = '7';
+	}
+	/* 1 cache directory
+	 */
+	data[ 72 ] = 1;
+
+	if( memory_copy(
+	     &( data[ 80 ] ),
+	     "DIR00001",
+	     8 ) == NULL )
+	{
+		return( -1 );
+	}
+	if( memory_copy(
+	     &( data[ 0x4080 ] ),
+	     "URL \x02",
+	     5 ) == NULL )
+	{
+		return( -1 );
+	}
+	if( value_size == 8 )
+	{
+		byte_stream_copy_from_uint64_little_endian(
+		 &( data[ 0x4080 + value_offset ] ),
+		 value );
+	}
+	else
+	{
+		byte_stream_copy_from_uint32_little_endian(
+		 &( data[ 0x4080 + value_offset ] ),
+		 (uint32_t) value );
+	}
+	return( msiecf_test_tools_write_file(
+	         filename,
+	         data,
+	         0x5000 ) );
+}
+
+/* Tests exporting URL items with date and time values that are out of range
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_export_handle_invalid_times(
+     void )
+{
+	/* Primary time, secondary time, v4.7 expiration time, v5.2 expiration time
+	 * and last checked time, where the FAT date and time values have month 0
+	 * Such values are printed in hexadecimal
+	 */
+	const char *expected_strings[ 5 ] = {
+		"Primary time\t\t: (0xffffffff 0xffffffff)",
+		"Secondary time\t\t: (0xffffffff 0xffffffff)",
+		"Expiration time\t\t: (0x7fffffff 0xfffffffe)",
+		"Expiration time\t\t: (0x0001 0x0000)",
+		"Last checked time\t: (0x0001 0x0000)" };
+
+	char minor_versions[ 5 ] = {
+		'2', '2', '7', '2', '2' };
+
+	size_t value_offsets[ 5 ] = {
+		16, 8, 24, 24, 80 };
+
+	size_t value_sizes[ 5 ] = {
+		8, 8, 8, 4, 4 };
+
+	uint64_t values[ 5 ] = {
+		0xffffffffffffffffULL, 0xffffffffffffffffULL, 0x7ffffffffffffffeULL, 1, 1 };
+
+	const char *filename           = "msiecf_test_tools_export_times.tmp";
+	FILE *stream                   = NULL;
+	export_handle_t *export_handle = NULL;
+	libcerror_error_t *error       = NULL;
+	log_handle_t *log_handle       = NULL;
+	int result                     = 0;
+	int test_number                = 0;
+
+	/* Initialize test
+	 */
+	result = export_handle_initialize(
+	          &export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = log_handle_initialize(
+	          &log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	for( test_number = 0;
+	     test_number < 5;
+	     test_number++ )
+	{
+		result = msiecf_test_tools_export_handle_create_test_file_invalid_time(
+		          filename,
+		          minor_versions[ test_number ],
+		          value_offsets[ test_number ],
+		          value_sizes[ test_number ],
+		          values[ test_number ] );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		stream = tmpfile();
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "stream",
+		 stream );
+
+		export_handle->notify_stream = stream;
+
+		result = export_handle_open(
+		          export_handle,
+		          _SYSTEM_STRING( "msiecf_test_tools_export_times.tmp" ),
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = export_handle_export_file(
+		          export_handle,
+		          log_handle,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = msiecf_test_tools_stream_contains(
+		          stream,
+		          expected_strings[ test_number ] );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = export_handle_close(
+		          export_handle,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+
+		fclose(
+		 stream );
+
+		stream = NULL;
+
+		remove(
+		 filename );
+	}
+	/* Clean up
+	 */
+	result = log_handle_free(
+	          &log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = export_handle_free(
+	          &export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( stream != NULL )
+	{
+		fclose(
+		 stream );
+	}
+	if( log_handle != NULL )
+	{
+		log_handle_free(
+		 &log_handle,
+		 NULL );
+	}
+	if( export_handle != NULL )
+	{
+		export_handle_free(
+		 &export_handle,
+		 NULL );
+	}
+	remove(
+	 filename );
+
+	return( 0 );
+}
+
+#if defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT )
+
+/* Tests the export_handle_signal_abort function with an input file that cannot be signalled
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_export_handle_signal_abort_failure(
+     void )
+{
+	libmsiecf_internal_file_t internal_file;
+
+	export_handle_t *export_handle = NULL;
+	libcerror_error_t *error       = NULL;
+	libmsiecf_file_t *input_file   = NULL;
+	int result                     = 0;
+
+	/* Initialize test
+	 * The input file has no IO handle
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &internal_file,
+	  0,
+	  sizeof( libmsiecf_internal_file_t ) ) );
+
+	result = export_handle_initialize(
+	          &export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	input_file                = export_handle->input_file;
+	export_handle->input_file = (libmsiecf_file_t *) &internal_file;
+
+	/* Test error cases
+	 */
+	result = export_handle_signal_abort(
+	          export_handle,
+	          &error );
+
+	export_handle->input_file = input_file;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = export_handle_free(
+	          &export_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( export_handle != NULL )
+	{
+		export_handle_free(
+		 &export_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -1340,6 +2491,30 @@ int main(
 	MSIECF_TEST_RUN(
 	 "export_handle_export_file",
 	 msiecf_test_tools_export_handle_export_file );
+
+	MSIECF_TEST_RUN(
+	 "export_handle_errors",
+	 msiecf_test_tools_export_handle_errors );
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+
+	MSIECF_TEST_RUN(
+	 "export_handle_export_faults",
+	 msiecf_test_tools_export_handle_export_faults );
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
+
+	MSIECF_TEST_RUN(
+	 "export_handle_invalid_times",
+	 msiecf_test_tools_export_handle_invalid_times );
+
+#if defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT )
+
+	MSIECF_TEST_RUN(
+	 "export_handle_signal_abort_failure",
+	 msiecf_test_tools_export_handle_signal_abort_failure );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 	return( EXIT_SUCCESS );
 

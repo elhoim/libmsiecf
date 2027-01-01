@@ -31,6 +31,7 @@
 #include <stdlib.h>
 #endif
 
+#include "msiecf_test_libc.h"
 #include "msiecf_test_libcerror.h"
 #include "msiecf_test_macros.h"
 #include "msiecf_test_memory.h"
@@ -460,6 +461,106 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_MSIECF_TEST_LIBC )
+
+/* Tests the log_handle_close function with fclose failing
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_log_handle_close_failure(
+     void )
+{
+	libcerror_error_t *error = NULL;
+	log_handle_t *log_handle = NULL;
+	int result               = 0;
+
+	/* Initialize test
+	 */
+	result = log_handle_initialize(
+	          &log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = log_handle_open(
+	          log_handle,
+	          _SYSTEM_STRING( "msiecf_test_tools_log_handle_close.tmp" ),
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 */
+	msiecf_test_fclose_attempts_before_fail = 0;
+
+	result = log_handle_close(
+	          log_handle,
+	          &error );
+
+	msiecf_test_fclose_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = log_handle_close(
+	          log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = log_handle_free(
+	          &log_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "msiecf_test_tools_log_handle_close.tmp" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( log_handle != NULL )
+	{
+		log_handle_free(
+		 &log_handle,
+		 NULL );
+	}
+	remove(
+	 "msiecf_test_tools_log_handle_close.tmp" );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_MSIECF_TEST_LIBC ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -486,6 +587,14 @@ int main(
 	MSIECF_TEST_RUN(
 	 "log_handle_open_printf_close",
 	 msiecf_test_tools_log_handle_open_printf_close );
+
+#if defined( HAVE_MSIECF_TEST_LIBC )
+
+	MSIECF_TEST_RUN(
+	 "log_handle_close_failure",
+	 msiecf_test_tools_log_handle_close_failure );
+
+#endif /* defined( HAVE_MSIECF_TEST_LIBC ) */
 
 	return( EXIT_SUCCESS );
 

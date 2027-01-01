@@ -32,6 +32,40 @@
 extern "C" {
 #endif
 
+typedef struct msiecf_test_faulty_io_handle msiecf_test_faulty_io_handle_t;
+
+struct msiecf_test_faulty_io_handle
+{
+	/* The data
+	 */
+	const uint8_t *data;
+
+	/* The data size
+	 */
+	size_t data_size;
+
+	/* The current offset
+	 */
+	off64_t offset;
+
+	/* The value returned by the is open function
+	 */
+	int is_open;
+
+	/* Value to indicate the open function should fail
+	 */
+	int open_fails;
+
+	/* Value to indicate the close function should fail
+	 */
+	int close_fails;
+};
+
+int msiecf_test_faulty_file_io_handle_initialize(
+     libbfio_handle_t **file_io_handle,
+     msiecf_test_faulty_io_handle_t *io_handle,
+     libcerror_error_t **error );
+
 int msiecf_test_get_narrow_source(
      const system_character_t *source,
      char *narrow_string,

@@ -169,6 +169,50 @@ int msiecf_test_hash_calculate(
 	 "error",
 	 error );
 
+	/* The characters after an end-of-string character are ignored
+	 */
+	result = libmsiecf_hash_calculate(
+	          &hash_value,
+	          (const uint8_t *) "abcd\0e",
+	          6,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	MSIECF_TEST_ASSERT_EQUAL_UINT32(
+	 "hash_value",
+	 hash_value,
+	 (uint32_t) 0xa72c9700UL );
+
+	MSIECF_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
+	/* A trailing forward slash is ignored
+	 */
+	result = libmsiecf_hash_calculate(
+	          &hash_value,
+	          (const uint8_t *) "abcd/",
+	          6,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	MSIECF_TEST_ASSERT_EQUAL_UINT32(
+	 "hash_value",
+	 hash_value,
+	 (uint32_t) 0xa72c9700UL );
+
+	MSIECF_TEST_ASSERT_IS_NULL(
+	 "error",
+	 error );
+
 	/* Test error cases
 	 */
 	result = libmsiecf_hash_calculate(
