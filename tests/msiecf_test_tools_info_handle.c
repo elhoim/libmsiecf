@@ -35,7 +35,10 @@
 #include "msiecf_test_libcerror.h"
 #include "msiecf_test_macros.h"
 #include "msiecf_test_memory.h"
+#include "msiecf_test_rwlock.h"
 #include "msiecf_test_unused.h"
+
+#include "../libmsiecf/libmsiecf_file.h"
 
 #include "../msiecftools/info_handle.h"
 
@@ -798,6 +801,319 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the info_handle functions on errors
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_info_handle_errors(
+     void )
+{
+	const char *filename         = "msiecf_test_tools_info_handle_errors.tmp";
+	FILE *stream                 = NULL;
+	info_handle_t *info_handle   = NULL;
+	libcerror_error_t *error     = NULL;
+	libmsiecf_file_t *input_file = NULL;
+	int result                   = 0;
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+	int *fault_counters[ 2 ];
+
+	int fault_index              = 0;
+	int fault_was_used           = 0;
+	int number_of_faults         = 0;
+	int test_number              = 0;
+#endif
+
+	/* Initialize test
+	 */
+	result = msiecf_test_tools_info_handle_create_test_file(
+	          filename );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	stream = tmpfile();
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	info_handle->notify_stream = stream;
+
+	/* Test error cases: the input file is missing
+	 */
+	input_file              = info_handle->input_file;
+	info_handle->input_file = NULL;
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "msiecf_test_tools_info_handle_errors.tmp" ),
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	info_handle->input_file = input_file;
+
+	result = info_handle_open_input(
+	          info_handle,
+	          _SYSTEM_STRING( "msiecf_test_tools_info_handle_errors.tmp" ),
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+
+	/* Test error cases: every lock and unlock for reading fails once
+	 */
+	fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_rdlock_attempts_before_fail;
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+	fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_unlock_attempts_before_fail;
+#endif
+
+	for( fault_index = 0;
+	     fault_index < ( 2 * number_of_faults );
+	     fault_index++ )
+	{
+		for( test_number = 0;
+		     test_number < 256;
+		     test_number++ )
+		{
+			*( fault_counters[ fault_index / 2 ] ) = test_number;
+
+			if( ( fault_index % 2 ) == 0 )
+			{
+				result = info_handle_file_fprint(
+				          info_handle,
+				          &error );
+			}
+			else
+			{
+				result = info_handle_unallocated_blocks_fprint(
+				          info_handle,
+				          &error );
+			}
+			fault_was_used = ( *( fault_counters[ fault_index / 2 ] ) == -1 );
+
+			*( fault_counters[ fault_index / 2 ] ) = -1;
+
+			if( fault_was_used == 0 )
+			{
+				break;
+			}
+			MSIECF_TEST_ASSERT_EQUAL_INT(
+			 "result",
+			 result,
+			 -1 );
+
+			MSIECF_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+#endif /* defined( HAVE_MSIECF_TEST_RWLOCK ) */
+
+	/* Clean up
+	 */
+	result = info_handle_close_input(
+	          info_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	fclose(
+	 stream );
+
+	stream = NULL;
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+
+	/* Test error case: the input file cannot be freed
+	 */
+	msiecf_test_pthread_rwlock_destroy_attempts_before_fail = 0;
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	msiecf_test_pthread_rwlock_destroy_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	MSIECF_TEST_ASSERT_IS_NULL(
+	 "info_handle",
+	 info_handle );
+
+#else
+
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( HAVE_MSIECF_TEST_RWLOCK ) */
+
+	remove(
+	 filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( stream != NULL )
+	{
+		fclose(
+		 stream );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	remove(
+	 filename );
+
+	return( 0 );
+}
+
+#if defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT )
+
+/* Tests the info_handle_signal_abort function with an input file that cannot be signalled
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_tools_info_handle_signal_abort_failure(
+     void )
+{
+	libmsiecf_internal_file_t internal_file;
+
+	info_handle_t *info_handle   = NULL;
+	libcerror_error_t *error     = NULL;
+	libmsiecf_file_t *input_file = NULL;
+	int result                   = 0;
+
+	/* Initialize test
+	 * The input file has no IO handle
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &internal_file,
+	  0,
+	  sizeof( libmsiecf_internal_file_t ) ) );
+
+	result = info_handle_initialize(
+	          &info_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	input_file              = info_handle->input_file;
+	info_handle->input_file = (libmsiecf_file_t *) &internal_file;
+
+	/* Test error cases
+	 */
+	result = info_handle_signal_abort(
+	          info_handle,
+	          &error );
+
+	info_handle->input_file = input_file;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = info_handle_free(
+	          &info_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( info_handle != NULL )
+	{
+		info_handle_free(
+		 &info_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -832,6 +1148,18 @@ int main(
 	MSIECF_TEST_RUN(
 	 "info_handle_open_fprint_close",
 	 msiecf_test_tools_info_handle_open_fprint_close );
+
+	MSIECF_TEST_RUN(
+	 "info_handle_errors",
+	 msiecf_test_tools_info_handle_errors );
+
+#if defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT )
+
+	MSIECF_TEST_RUN(
+	 "info_handle_signal_abort_failure",
+	 msiecf_test_tools_info_handle_signal_abort_failure );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 	return( EXIT_SUCCESS );
 

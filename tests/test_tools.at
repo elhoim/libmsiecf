@@ -241,7 +241,125 @@ SETUP_HELPER_FUNCTIONS
 
 RUN_TEST_BINARIES(
   [SKIP_TOOLS_TESTS],
-  [tools_export_handle tools_getopt tools_info_handle tools_log_handle tools_output tools_signal])
+  [tools_export_handle tools_getopt tools_info_handle tools_log_handle tools_msiecfexport tools_msiecfinfo tools_output tools_signal])
+
+dnl Runs a msiecftool with arguments that do not require test input files
+dnl Arguments:
+dnl   tool_name
+dnl   success_message
+m4_define([RUN_TEST_MSIECFTOOL_ARGUMENTS],
+  [AT_SETUP([$1 arguments])
+
+  AT_SKIP_IF(
+    [test -n "${SKIP_TOOLS_TESTS}"])
+
+  AT_CHECK(
+    [ath_fn_run_msiecftools_binary $1 -h],
+    [0],
+    [stdout],
+    [ignore])
+
+  AT_CHECK(
+    [grep "Usage: $1" stdout],
+    [0],
+    [ignore])
+
+  AT_CHECK(
+    [ath_fn_run_msiecftools_binary $1 -V],
+    [0],
+    [stdout],
+    [ignore])
+
+  AT_CHECK(
+    [grep "Copyright" stdout],
+    [0],
+    [ignore])
+
+  AT_CHECK(
+    [ath_fn_run_msiecftools_binary $1],
+    [1],
+    [ignore],
+    [stderr])
+
+  AT_CHECK(
+    [grep "Missing source file" stderr],
+    [0],
+    [ignore])
+
+  AT_CHECK(
+    [ath_fn_run_msiecftools_binary $1 -Z],
+    [1],
+    [ignore],
+    [stderr])
+
+  AT_CHECK(
+    [grep "Invalid argument" stderr],
+    [0],
+    [ignore])
+
+  AT_CHECK(
+    [ath_fn_run_msiecftools_binary $1 nonexistent_index.dat],
+    [1],
+    [ignore],
+    [stderr])
+
+  AT_CHECK(
+    [grep "Unable to open" stderr],
+    [0],
+    [ignore])
+
+  dnl A format version 5.2 file of 16384 bytes without cache directories and items
+  AT_CHECK(
+    [printf 'Client UrlCache MMF Ver 5.2\000\000\100\000\000' > index.dat && dd if=/dev/zero bs=32 count=511 >> index.dat 2>/dev/null])
+
+  AT_CHECK(
+    [ath_fn_run_msiecftools_binary $1 -v -c windows-1251 $3 index.dat],
+    [0],
+    [stdout],
+    [ignore])
+
+  AT_CHECK(
+    [grep "$2" stdout],
+    [0],
+    [ignore])
+
+  AT_CHECK(
+    [ath_fn_run_msiecftools_binary $1 -c unsupported index.dat],
+    [ignore],
+    [ignore],
+    [stderr])
+
+  AT_CHECK(
+    [grep "Unsupported ASCII codepage" stderr],
+    [0],
+    [ignore])
+
+  m4_if(
+    [$1],
+    [msiecfexport],
+    [dnl A directory cannot be opened as a log file
+    AT_CHECK(
+      [ath_fn_run_msiecftools_binary $1 -l . index.dat],
+      [1],
+      [ignore],
+      [stderr])
+
+    AT_CHECK(
+      [grep "Unable to open log file" stderr],
+      [0],
+      [ignore])])
+
+  AT_CLEANUP])
+
+RUN_TEST_MSIECFTOOL_ARGUMENTS(
+  [msiecfinfo],
+  [Number of recovered items],
+  [-a])
+
+RUN_TEST_MSIECFTOOL_ARGUMENTS(
+  [msiecfexport],
+  [Export completed],
+  [-l export.log])
 
 RUN_TEST_MSIECFTOOL_AND_COMPARE_STDOUT(
   [msiecfinfo],

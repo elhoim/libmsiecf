@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -668,6 +669,173 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libmsiecf_file_header functions with invalid signatures and versions
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_file_header_signatures(
+     void )
+{
+	uint8_t data[ 72 ];
+
+	/* The offset within the signature and the unsupported byte value
+	 */
+	size_t offsets[ 8 ] = {
+		27, 26, 26, 25, 24, 24, 0, 26 };
+
+	uint8_t values[ 8 ] = {
+		'x', '/', ':', ',', '/', ':', 'c', '3' };
+
+	/* The version is only set if the signature is valid
+	 */
+	uint8_t expected_major_versions[ 8 ] = {
+		0, 0, 0, 0, 0, 0, 0, 5 };
+
+	libbfio_handle_t *file_io_handle     = NULL;
+	libcerror_error_t *error             = NULL;
+	libmsiecf_file_header_t *file_header = NULL;
+	int result                           = 0;
+	int test_number                      = 0;
+
+	/* Initialize test
+	 */
+	result = libmsiecf_file_header_initialize(
+	          &file_header,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 */
+	for( test_number = 0;
+	     test_number < 8;
+	     test_number++ )
+	{
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "memset",
+		 memory_set(
+		  data,
+		  0,
+		  72 ) );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "memcpy",
+		 memory_copy(
+		  data,
+		  "Client UrlCache MMF Ver 5.2",
+		  28 ) );
+
+		data[ offsets[ test_number ] ] = values[ test_number ];
+
+		result = libmsiecf_file_header_read_data(
+		          file_header,
+		          data,
+		          72,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		result = libcerror_error_matches(
+		          error,
+		          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+		          LIBCERROR_RUNTIME_ERROR_UNSUPPORTED_VALUE );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		libcerror_error_free(
+		 &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_UINT8(
+		 "file_header->major_version",
+		 file_header->major_version,
+		 expected_major_versions[ test_number ] );
+	}
+	/* The last signature is also not accepted when it is read from a file IO handle
+	 */
+	result = msiecf_test_open_file_io_handle(
+	          &file_io_handle,
+	          data,
+	          72,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libmsiecf_file_header_read_file_io_handle(
+	          file_header,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = msiecf_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Clean up
+	 */
+	result = libmsiecf_file_header_free(
+	          &file_header,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( file_header != NULL )
+	{
+		libmsiecf_file_header_free(
+		 &file_header,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 /* The main program
@@ -702,6 +870,10 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_file_header_read_file_io_handle",
 	 msiecf_test_file_header_read_file_io_handle );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_file_header_signatures",
+	 msiecf_test_file_header_signatures );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 

@@ -35,12 +35,15 @@
 #include "msiecf_test_functions.h"
 #include "msiecf_test_getopt.h"
 #include "msiecf_test_libbfio.h"
+#include "msiecf_test_libc.h"
 #include "msiecf_test_libcerror.h"
 #include "msiecf_test_libclocale.h"
 #include "msiecf_test_libmsiecf.h"
 #include "msiecf_test_libuna.h"
 #include "msiecf_test_macros.h"
 #include "msiecf_test_memory.h"
+#include "msiecf_test_rwlock.h"
+#include "msiecf_test_unused.h"
 
 #include "../libmsiecf/libmsiecf_definitions.h"
 #include "../libmsiecf/libmsiecf_file.h"
@@ -3094,6 +3097,1679 @@ on_error:
 	return( 0 );
 }
 
+#if defined( HAVE_MSIECF_TEST_MEMORY ) || defined( HAVE_MSIECF_TEST_RWLOCK )
+
+/* Retrieves the counters of the memory functions that can be made to fail
+ * Returns the number of counters
+ */
+int msiecf_test_file_get_memory_fault_counters(
+     int **fault_counters )
+{
+	int number_of_faults = 0;
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+	fault_counters[ number_of_faults++ ] = &msiecf_test_malloc_attempts_before_fail;
+	fault_counters[ number_of_faults++ ] = &msiecf_test_memset_attempts_before_fail;
+	fault_counters[ number_of_faults++ ] = &msiecf_test_realloc_attempts_before_fail;
+
+#if defined( OPTIMIZATION_DISABLED )
+	/* A failing memcpy is only detected if it is not replaced by a compiler built-in
+	 */
+	fault_counters[ number_of_faults++ ] = &msiecf_test_memcpy_attempts_before_fail;
+#endif
+#else
+	MSIECF_TEST_UNREFERENCED_PARAMETER( fault_counters )
+#endif
+	return( number_of_faults );
+}
+
+/* Tests opening a synthetic file with failing memory and lock functions
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_file_open_faults(
+     void )
+{
+	uint8_t data[ 0x5000 ];
+
+	int *fault_counters[ 8 ];
+
+	const char *filename             = "msiecf_test_file_faults.tmp";
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libmsiecf_file_t *file           = NULL;
+	FILE *stream                     = NULL;
+	int *fault_counter               = NULL;
+	size64_t size                    = 0;
+	size_t write_count               = 0;
+	int fault_index                  = 0;
+	int fault_was_used               = 0;
+	int number_of_faults             = 0;
+	int open_index                   = 0;
+	int result                       = 0;
+	int test_number                  = 0;
+
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+	const wchar_t *wide_filename     = L"msiecf_test_file_faults.tmp";
+	int number_of_open_functions     = 3;
+#else
+	int number_of_open_functions     = 2;
+#endif
+
+	/* Initialize test
+	 */
+	result = msiecf_test_file_build_synthetic_data(
+	          data,
+	          0x5000 );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	stream = file_stream_open(
+	          filename,
+	          FILE_STREAM_BINARY_OPEN_WRITE );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	write_count = file_stream_write(
+	               stream,
+	               data,
+	               0x5000 );
+
+	MSIECF_TEST_ASSERT_EQUAL_SIZE(
+	 "write_count",
+	 write_count,
+	 (size_t) 0x5000 );
+
+	result = file_stream_close(
+	          stream );
+
+	stream = NULL;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = msiecf_test_open_file_io_handle(
+	          &file_io_handle,
+	          data,
+	          0x5000,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	number_of_faults = msiecf_test_file_get_memory_fault_counters(
+	                    fault_counters );
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+	fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_init_attempts_before_fail;
+	fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_rdlock_attempts_before_fail;
+#endif
+
+	/* Test error cases
+	 * open_index 0: file IO handle, 1: narrow filename, 2: wide filename
+	 */
+	for( open_index = 0;
+	     open_index < number_of_open_functions;
+	     open_index++ )
+	{
+		for( fault_index = 0;
+		     fault_index < number_of_faults;
+		     fault_index++ )
+		{
+			fault_counter = fault_counters[ fault_index ];
+
+			for( test_number = 0;
+			     test_number < 1024;
+			     test_number++ )
+			{
+				result = libmsiecf_file_initialize(
+				          &file,
+				          &error );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				*fault_counter = test_number;
+
+				if( open_index == 0 )
+				{
+					result = libmsiecf_file_open_file_io_handle(
+					          file,
+					          file_io_handle,
+					          LIBMSIECF_OPEN_READ,
+					          &error );
+				}
+				else if( open_index == 1 )
+				{
+					result = libmsiecf_file_open(
+					          file,
+					          filename,
+					          LIBMSIECF_OPEN_READ,
+					          &error );
+				}
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+				else
+				{
+					result = libmsiecf_file_open_wide(
+					          file,
+					          wide_filename,
+					          LIBMSIECF_OPEN_READ,
+					          &error );
+				}
+#endif
+				fault_was_used = ( *fault_counter == -1 );
+
+				*fault_counter = -1;
+
+				if( fault_was_used != 0 )
+				{
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					MSIECF_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+				else
+				{
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					result = libmsiecf_file_get_size(
+					          file,
+					          &size,
+					          &error );
+
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+
+					MSIECF_TEST_ASSERT_EQUAL_UINT64(
+					 "size",
+					 (uint64_t) size,
+					 (uint64_t) 0x5000 );
+				}
+				result = libmsiecf_file_free(
+				          &file,
+				          &error );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				if( fault_was_used == 0 )
+				{
+					break;
+				}
+			}
+			MSIECF_TEST_ASSERT_LESS_THAN_INT(
+			 "test_number",
+			 test_number,
+			 1024 );
+		}
+	}
+	/* Clean up
+	 */
+	result = msiecf_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	remove(
+	 filename );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file != NULL )
+	{
+		libmsiecf_file_free(
+		 &file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( stream != NULL )
+	{
+		file_stream_close(
+		 stream );
+	}
+	remove(
+	 filename );
+
+	return( 0 );
+}
+
+/* Tests closing and freeing a file with failing memory and lock functions
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_file_close_faults(
+     void )
+{
+	uint8_t data[ 0x5000 ];
+
+	int *fault_counters[ 8 ];
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libmsiecf_file_t *file           = NULL;
+	int *fault_counter               = NULL;
+	int fault_index                  = 0;
+	int fault_was_used               = 0;
+	int free_index                   = 0;
+	int number_of_faults             = 0;
+	int result                       = 0;
+	int test_number                  = 0;
+
+	/* Initialize test
+	 */
+	result = msiecf_test_file_build_synthetic_data(
+	          data,
+	          0x5000 );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 * free_index 0: libmsiecf_file_close, 1: libmsiecf_file_free of an open file
+	 */
+	for( free_index = 0;
+	     free_index < 2;
+	     free_index++ )
+	{
+		number_of_faults = msiecf_test_file_get_memory_fault_counters(
+		                    fault_counters );
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+		fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_destroy_attempts_before_fail;
+		fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_rdlock_attempts_before_fail;
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+		fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_unlock_attempts_before_fail;
+#endif
+		if( free_index == 0 )
+		{
+			fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_wrlock_attempts_before_fail;
+		}
+#endif
+
+		for( fault_index = 0;
+		     fault_index < number_of_faults;
+		     fault_index++ )
+		{
+			fault_counter = fault_counters[ fault_index ];
+
+			for( test_number = 0;
+			     test_number < 1024;
+			     test_number++ )
+			{
+				result = libmsiecf_file_initialize(
+				          &file,
+				          &error );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = msiecf_test_open_file_io_handle(
+				          &file_io_handle,
+				          data,
+				          0x5000,
+				          &error );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				result = libmsiecf_file_open_file_io_handle(
+				          file,
+				          file_io_handle,
+				          LIBMSIECF_OPEN_READ,
+				          &error );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 1 );
+
+				*fault_counter = test_number;
+
+				if( free_index == 0 )
+				{
+					result = libmsiecf_file_close(
+					          file,
+					          &error );
+				}
+				else
+				{
+					result = libmsiecf_file_free(
+					          &file,
+					          &error );
+				}
+				fault_was_used = ( *fault_counter == -1 );
+
+				*fault_counter = -1;
+
+				if( fault_was_used != 0 )
+				{
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					MSIECF_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+				else
+				{
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 free_index );
+				}
+				if( file != NULL )
+				{
+					result = libmsiecf_file_free(
+					          &file,
+					          &error );
+
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+				}
+				result = msiecf_test_close_file_io_handle(
+				          &file_io_handle,
+				          &error );
+
+				MSIECF_TEST_ASSERT_EQUAL_INT(
+				 "result",
+				 result,
+				 0 );
+
+				if( fault_was_used == 0 )
+				{
+					break;
+				}
+			}
+			MSIECF_TEST_ASSERT_LESS_THAN_INT(
+			 "test_number",
+			 test_number,
+			 1024 );
+		}
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file != NULL )
+	{
+		libmsiecf_file_free(
+		 &file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) || defined( HAVE_MSIECF_TEST_RWLOCK ) */
+
+/* Tests the file functions on errors, using synthetic data
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_file_errors(
+     void )
+{
+	uint8_t data[ 0x5000 ];
+	char name[ 9 ];
+
+	msiecf_test_faulty_io_handle_t faulty_io_handle;
+
+	size_t truncated_sizes[ 7 ] = {
+		0x20, 0x49, 0x100, 0x251, 0x4000, 0x4084, 0x4800 };
+
+	libbfio_handle_t *file_io_handle = NULL;
+	libcerror_error_t *error         = NULL;
+	libmsiecf_file_t *file           = NULL;
+	libmsiecf_item_t *item           = NULL;
+	off64_t block_offset             = 0;
+	size64_t block_size              = 0;
+	size64_t size                    = 0;
+	uint8_t major_version            = 0;
+	uint8_t minor_version            = 0;
+	int number_of_elements           = 0;
+	int result                       = 0;
+	int size_index                   = 0;
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK ) || defined( HAVE_MSIECF_TEST_MEMORY )
+	int *fault_counters[ 8 ];
+
+	int *fault_counter               = NULL;
+	int fault_index                  = 0;
+	int fault_was_used               = 0;
+	int ascii_codepage               = 0;
+	int function_index               = 0;
+	int number_of_faults             = 0;
+	int test_number                  = 0;
+#endif
+
+	/* Initialize test
+	 */
+	result = msiecf_test_file_build_synthetic_data(
+	          data,
+	          0x5000 );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = msiecf_test_open_file_io_handle(
+	          &file_io_handle,
+	          data,
+	          0x5000,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libmsiecf_file_initialize(
+	          &file,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases: file is not open
+	 */
+	result = libmsiecf_file_get_size(
+	          file,
+	          &size,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_get_format_version(
+	          file,
+	          &major_version,
+	          &minor_version,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_get_unallocated_block(
+	          file,
+	          0,
+	          &block_offset,
+	          &block_size,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_get_cache_directory_name(
+	          file,
+	          0,
+	          name,
+	          9,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_get_number_of_items(
+	          file,
+	          &number_of_elements,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_get_item_by_index(
+	          file,
+	          0,
+	          &item,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_get_recovered_item_by_index(
+	          file,
+	          0,
+	          &item,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_close(
+	          file,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error cases: invalid open arguments
+	 */
+	result = libmsiecf_file_open_file_io_handle(
+	          NULL,
+	          file_io_handle,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          NULL,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_open(
+	          file,
+	          "test",
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+
+	result = libmsiecf_file_open_wide(
+	          file,
+	          L"test",
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif
+
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          file_io_handle,
+	          LIBMSIECF_ACCESS_FLAG_READ | LIBMSIECF_ACCESS_FLAG_WRITE,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_open(
+	          file,
+	          "test",
+	          LIBMSIECF_ACCESS_FLAG_READ | LIBMSIECF_ACCESS_FLAG_WRITE,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+
+	result = libmsiecf_file_open_wide(
+	          file,
+	          L"test",
+	          LIBMSIECF_ACCESS_FLAG_READ | LIBMSIECF_ACCESS_FLAG_WRITE,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif
+
+	result = libmsiecf_file_open(
+	          NULL,
+	          "test",
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_open(
+	          file,
+	          NULL,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_WIDE_CHARACTER_TYPE )
+
+	result = libmsiecf_file_open_wide(
+	          NULL,
+	          L"test",
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_open_wide(
+	          file,
+	          NULL,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#endif
+
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          file_io_handle,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error case: file IO handle is already set
+	 */
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          file_io_handle,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK ) || defined( HAVE_MSIECF_TEST_MEMORY )
+
+	/* Test error cases: every memory and lock function call of a getter fails once
+	 */
+	number_of_faults = msiecf_test_file_get_memory_fault_counters(
+	                    fault_counters );
+
+#if defined( HAVE_MSIECF_TEST_RWLOCK )
+	fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_rdlock_attempts_before_fail;
+	fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_wrlock_attempts_before_fail;
+#if defined( HAVE_PTHREAD_RWLOCK_UNLOCK_HOOK )
+	fault_counters[ number_of_faults++ ] = &msiecf_test_pthread_rwlock_unlock_attempts_before_fail;
+#endif
+#endif
+
+	for( function_index = 0;
+	     function_index < 12;
+	     function_index++ )
+	{
+		for( fault_index = 0;
+		     fault_index < number_of_faults;
+		     fault_index++ )
+		{
+			fault_counter = fault_counters[ fault_index ];
+
+			for( test_number = 0;
+			     test_number < 256;
+			     test_number++ )
+			{
+				*fault_counter = test_number;
+
+				switch( function_index )
+				{
+					case 0:
+						result = libmsiecf_file_get_size(
+						          file,
+						          &size,
+						          &error );
+						break;
+
+					case 1:
+						result = libmsiecf_file_get_ascii_codepage(
+						          file,
+						          &ascii_codepage,
+						          &error );
+						break;
+
+					case 2:
+						result = libmsiecf_file_set_ascii_codepage(
+						          file,
+						          LIBMSIECF_CODEPAGE_WINDOWS_1250,
+						          &error );
+						break;
+
+					case 3:
+						result = libmsiecf_file_get_format_version(
+						          file,
+						          &major_version,
+						          &minor_version,
+						          &error );
+						break;
+
+					case 4:
+						result = libmsiecf_file_get_number_of_unallocated_blocks(
+						          file,
+						          &number_of_elements,
+						          &error );
+						break;
+
+					case 5:
+						result = libmsiecf_file_get_unallocated_block(
+						          file,
+						          0,
+						          &block_offset,
+						          &block_size,
+						          &error );
+						break;
+
+					case 6:
+						result = libmsiecf_file_get_number_of_cache_directories(
+						          file,
+						          &number_of_elements,
+						          &error );
+						break;
+
+					case 7:
+						result = libmsiecf_file_get_cache_directory_name(
+						          file,
+						          0,
+						          name,
+						          9,
+						          &error );
+						break;
+
+					case 8:
+						result = libmsiecf_file_get_number_of_items(
+						          file,
+						          &number_of_elements,
+						          &error );
+						break;
+
+					case 9:
+						result = libmsiecf_file_get_item_by_index(
+						          file,
+						          0,
+						          &item,
+						          &error );
+						break;
+
+					case 10:
+						result = libmsiecf_file_get_number_of_recovered_items(
+						          file,
+						          &number_of_elements,
+						          &error );
+						break;
+
+					case 11:
+						result = libmsiecf_file_get_recovered_item_by_index(
+						          file,
+						          0,
+						          &item,
+						          &error );
+						break;
+				}
+				fault_was_used = ( *fault_counter == -1 );
+
+				*fault_counter = -1;
+
+				if( fault_was_used != 0 )
+				{
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 -1 );
+
+					MSIECF_TEST_ASSERT_IS_NOT_NULL(
+					 "error",
+					 error );
+
+					libcerror_error_free(
+					 &error );
+				}
+				else
+				{
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+				}
+				/* The item is also set if releasing the lock fails
+				 */
+				if( item != NULL )
+				{
+					result = libmsiecf_item_free(
+					          &item,
+					          &error );
+
+					MSIECF_TEST_ASSERT_EQUAL_INT(
+					 "result",
+					 result,
+					 1 );
+				}
+				if( fault_was_used == 0 )
+				{
+					break;
+				}
+			}
+			MSIECF_TEST_ASSERT_LESS_THAN_INT(
+			 "test_number",
+			 test_number,
+			 256 );
+		}
+	}
+#endif /* defined( HAVE_MSIECF_TEST_RWLOCK ) || defined( HAVE_MSIECF_TEST_MEMORY ) */
+
+	result = libmsiecf_file_close(
+	          file,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	result = msiecf_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test error case: file IO handle without an is open function
+	 */
+	result = libbfio_handle_initialize(
+	          &file_io_handle,
+	          (intptr_t *) data,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          NULL,
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          file_io_handle,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases: file IO handle functions fail
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &faulty_io_handle,
+	  0,
+	  sizeof( msiecf_test_faulty_io_handle_t ) ) );
+
+	faulty_io_handle.data      = data;
+	faulty_io_handle.data_size = 0x5000;
+
+	result = msiecf_test_faulty_file_io_handle_initialize(
+	          &file_io_handle,
+	          &faulty_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	faulty_io_handle.is_open = -1;
+
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          file_io_handle,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	faulty_io_handle.is_open    = 0;
+	faulty_io_handle.open_fails = 1;
+
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          file_io_handle,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	faulty_io_handle.open_fails  = 0;
+	faulty_io_handle.close_fails = 1;
+
+	result = libmsiecf_file_open_file_io_handle(
+	          file,
+	          file_io_handle,
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libmsiecf_file_close(
+	          file,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libbfio_handle_free(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases: truncated data
+	 */
+	for( size_index = 0;
+	     size_index < 7;
+	     size_index++ )
+	{
+		result = msiecf_test_open_file_io_handle(
+		          &file_io_handle,
+		          data,
+		          truncated_sizes[ size_index ],
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libmsiecf_file_open_file_io_handle(
+		          file,
+		          file_io_handle,
+		          LIBMSIECF_OPEN_READ,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = libmsiecf_file_get_size(
+		          file,
+		          &size,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+
+		result = msiecf_test_close_file_io_handle(
+		          &file_io_handle,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 0 );
+	}
+	/* Clean up
+	 */
+	result = libmsiecf_file_free(
+	          &file,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( item != NULL )
+	{
+		libmsiecf_item_free(
+		 &item,
+		 NULL );
+	}
+	if( file != NULL )
+	{
+		libmsiecf_file_free(
+		 &file,
+		 NULL );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
+#if defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT )
+
+/* Tests the internal file functions on a file with missing or already set values
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_file_internal_errors(
+     void )
+{
+	libmsiecf_internal_file_t internal_file;
+
+	libcerror_error_t *error = NULL;
+	int result               = 0;
+	int value_index          = 0;
+
+	/* Initialize test
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  &internal_file,
+	  0,
+	  sizeof( libmsiecf_internal_file_t ) ) );
+
+	/* Test error cases: missing IO handle
+	 */
+	result = libmsiecf_file_signal_abort(
+	          (libmsiecf_file_t *) &internal_file,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_get_ascii_codepage(
+	          (libmsiecf_file_t *) &internal_file,
+	          &value_index,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_file_set_ascii_codepage(
+	          (libmsiecf_file_t *) &internal_file,
+	          LIBMSIECF_CODEPAGE_ASCII,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libmsiecf_internal_file_open_read(
+	          &internal_file,
+	          NULL,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Test error cases: value already set
+	 */
+	for( value_index = 0;
+	     value_index < 5;
+	     value_index++ )
+	{
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "memset",
+		 memory_set(
+		  &internal_file,
+		  0,
+		  sizeof( libmsiecf_internal_file_t ) ) );
+
+		/* The values are only checked for being set and are not dereferenced
+		 */
+		internal_file.io_handle = (libmsiecf_io_handle_t *) &internal_file;
+
+		switch( value_index )
+		{
+			case 0:
+				internal_file.file_header = (libmsiecf_file_header_t *) &internal_file;
+				break;
+
+			case 1:
+				internal_file.cache_directory_table = (libmsiecf_cache_directory_table_t *) &internal_file;
+				break;
+
+			case 2:
+				internal_file.item_array = (libcdata_array_t *) &internal_file;
+				break;
+
+			case 3:
+				internal_file.recovered_item_array = (libcdata_array_t *) &internal_file;
+				break;
+
+			default:
+				internal_file.unallocated_block_list = (libcdata_range_list_t *) &internal_file;
+				break;
+		}
+		result = libmsiecf_internal_file_open_read(
+		          &internal_file,
+		          NULL,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	return( 0 );
+}
+
+#endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
+
+#if defined( HAVE_MSIECF_TEST_LIBC )
+
+/* Tests the libmsiecf_file_close function with close failing
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_file_close_descriptor_failure(
+     void )
+{
+	uint8_t data[ 0x5000 ];
+
+	libcerror_error_t *error = NULL;
+	libmsiecf_file_t *file   = NULL;
+	FILE *stream             = NULL;
+	size_t write_count       = 0;
+	int result               = 0;
+
+	/* Initialize test
+	 */
+	result = msiecf_test_file_build_synthetic_data(
+	          data,
+	          0x5000 );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	stream = file_stream_open(
+	          "msiecf_test_file_close.tmp",
+	          FILE_STREAM_BINARY_OPEN_WRITE );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "stream",
+	 stream );
+
+	write_count = file_stream_write(
+	               stream,
+	               data,
+	               0x5000 );
+
+	file_stream_close(
+	 stream );
+
+	MSIECF_TEST_ASSERT_EQUAL_SIZE(
+	 "write_count",
+	 write_count,
+	 (size_t) 0x5000 );
+
+	result = libmsiecf_file_initialize(
+	          &file,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libmsiecf_file_open(
+	          file,
+	          "msiecf_test_file_close.tmp",
+	          LIBMSIECF_OPEN_READ,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases: the file descriptor cannot be closed
+	 */
+	msiecf_test_close_attempts_before_fail = 0;
+
+	result = libmsiecf_file_close(
+	          file,
+	          &error );
+
+	msiecf_test_close_attempts_before_fail = -1;
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	/* Clean up
+	 */
+	result = libmsiecf_file_free(
+	          &file,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	remove(
+	 "msiecf_test_file_close.tmp" );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file != NULL )
+	{
+		libmsiecf_file_free(
+		 &file,
+		 NULL );
+	}
+	remove(
+	 "msiecf_test_file_close.tmp" );
+
+	return( 0 );
+}
+
+#endif /* defined( HAVE_MSIECF_TEST_LIBC ) */
+
 /* The main program
  */
 #if defined( HAVE_WIDE_SYSTEM_CHARACTER )
@@ -3148,6 +4824,42 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_file_free",
 	 msiecf_test_file_free );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_file_errors",
+	 msiecf_test_file_errors );
+
+#if defined( HAVE_MSIECF_TEST_MEMORY ) || defined( HAVE_MSIECF_TEST_RWLOCK )
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_file_open_faults",
+	 msiecf_test_file_open_faults );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_file_close_faults",
+	 msiecf_test_file_close_faults );
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) || defined( HAVE_MSIECF_TEST_RWLOCK ) */
+
+#if defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT )
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_internal_file_errors",
+	 msiecf_test_file_internal_errors );
+
+#endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
+
+#if defined( HAVE_MSIECF_TEST_LIBC )
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_file_close_descriptor_failure",
+	 msiecf_test_file_close_descriptor_failure );
+
+#endif /* defined( HAVE_MSIECF_TEST_LIBC ) */
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_file_synthetic",
+	 msiecf_test_file_synthetic );
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 	if( source != NULL )
@@ -3276,10 +4988,6 @@ int main(
 		 "libmsiecf_file_get_recovered_item_by_index",
 		 msiecf_test_file_get_recovered_item_by_index,
 		 file );
-
-		MSIECF_TEST_RUN(
-		 "libmsiecf_file_synthetic",
-		 msiecf_test_file_synthetic );
 
 		/* Clean up
 		 */

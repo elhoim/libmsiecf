@@ -180,6 +180,10 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\msiecf_test_libc.c"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\msiecf_test_tools_signal.c"
 				>
 			</File>
@@ -194,11 +198,19 @@
 				>
 			</File>
 			<File
+				RelativePath="..\..\tests\msiecf_test_libc.h"
+				>
+			</File>
+			<File
 				RelativePath="..\..\tests\msiecf_test_libcerror.h"
 				>
 			</File>
 			<File
 				RelativePath="..\..\tests\msiecf_test_macros.h"
+				>
+			</File>
+			<File
+				RelativePath="..\..\tests\msiecf_test_memory.h"
 				>
 			</File>
 			<File

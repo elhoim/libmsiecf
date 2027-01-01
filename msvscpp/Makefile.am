@@ -36,6 +36,8 @@ MSVSCPP_FILES = \
 	msiecf_test_tools_getopt/msiecf_test_tools_getopt.vcproj \
 	msiecf_test_tools_info_handle/msiecf_test_tools_info_handle.vcproj \
 	msiecf_test_tools_log_handle/msiecf_test_tools_log_handle.vcproj \
+	msiecf_test_tools_msiecfexport/msiecf_test_tools_msiecfexport.vcproj \
+	msiecf_test_tools_msiecfinfo/msiecf_test_tools_msiecfinfo.vcproj \
 	msiecf_test_tools_output/msiecf_test_tools_output.vcproj \
 	msiecf_test_tools_signal/msiecf_test_tools_signal.vcproj \
 	msiecf_test_url/msiecf_test_url.vcproj \

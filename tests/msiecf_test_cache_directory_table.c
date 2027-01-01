@@ -21,6 +21,7 @@
 
 #include <common.h>
 #include <file_stream.h>
+#include <memory.h>
 #include <types.h>
 
 #if defined( HAVE_STDLIB_H ) || defined( WINAPI )
@@ -29,6 +30,7 @@
 
 #include "msiecf_test_functions.h"
 #include "msiecf_test_libbfio.h"
+#include "msiecf_test_libcdata.h"
 #include "msiecf_test_libcerror.h"
 #include "msiecf_test_libmsiecf.h"
 #include "msiecf_test_macros.h"
@@ -36,6 +38,7 @@
 #include "msiecf_test_unused.h"
 
 #include "../libmsiecf/libmsiecf_cache_directory_table.h"
+#include "../libmsiecf/libmsiecf_directory_descriptor.h"
 
 uint8_t msiecf_test_cache_directory_table_data1[ 52 ] = {
 	0x04, 0x00, 0x00, 0x00, 0x57, 0x00, 0x00, 0x00, 0x4e, 0x32, 0x41, 0x44, 0x33, 0x31, 0x30, 0x35,
@@ -1022,6 +1025,270 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libmsiecf_cache_directory_table functions with limits and errors
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_cache_directory_table_limits(
+     void )
+{
+	/* The number of cache directories exceeds the size of the data
+	 */
+	uint8_t data[ 20 ] = {
+		0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 'D', 'I', 'R', '0', '0', '0', '0', '1',
+		0x00, 0x00, 0x00, 0x00 };
+
+	char name[ 9 ];
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+	uint8_t large_data[ 248 ];
+#endif
+	libbfio_handle_t *file_io_handle                         = NULL;
+	libcerror_error_t *error                                 = NULL;
+	libmsiecf_cache_directory_table_t *cache_directory_table = NULL;
+	libmsiecf_directory_descriptor_t *directory_descriptor   = NULL;
+	int result                                               = 0;
+
+	/* Initialize test
+	 */
+	result = libmsiecf_cache_directory_table_initialize(
+	          &cache_directory_table,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	/* Test error cases
+	 */
+	result = libmsiecf_cache_directory_table_read_data(
+	          cache_directory_table,
+	          data,
+	          20,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = msiecf_test_open_file_io_handle(
+	          &file_io_handle,
+	          data,
+	          20,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libmsiecf_cache_directory_table_read_file_io_handle(
+	          cache_directory_table,
+	          file_io_handle,
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = msiecf_test_close_file_io_handle(
+	          &file_io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 0 );
+
+	/* Test error case: missing directory descriptor
+	 */
+	data[ 0 ] = 1;
+	data[ 1 ] = 0;
+	data[ 2 ] = 0;
+	data[ 3 ] = 0;
+
+	result = libmsiecf_cache_directory_table_read_data(
+	          cache_directory_table,
+	          data,
+	          20,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_get_entry_by_index(
+	          cache_directory_table->directory_descriptor_array,
+	          0,
+	          (intptr_t **) &directory_descriptor,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libcdata_array_set_entry_by_index(
+	          cache_directory_table->directory_descriptor_array,
+	          0,
+	          NULL,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	result = libmsiecf_cache_directory_table_get_directory_name_by_index(
+	          cache_directory_table,
+	          0,
+	          name,
+	          9,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	libcerror_error_free(
+	 &error );
+
+	result = libcdata_array_set_entry_by_index(
+	          cache_directory_table->directory_descriptor_array,
+	          0,
+	          (intptr_t *) directory_descriptor,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	directory_descriptor = NULL;
+
+	result = libmsiecf_cache_directory_table_free(
+	          &cache_directory_table,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#if defined( HAVE_MSIECF_TEST_MEMORY )
+
+	/* Test error case: resizing the directory descriptor array fails
+	 */
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "memset",
+	 memory_set(
+	  large_data,
+	  0,
+	  248 ) );
+
+	large_data[ 0 ] = 20;
+
+	result = libmsiecf_cache_directory_table_initialize(
+	          &cache_directory_table,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	msiecf_test_realloc_attempts_before_fail = 0;
+
+	result = libmsiecf_cache_directory_table_read_data(
+	          cache_directory_table,
+	          large_data,
+	          248,
+	          &error );
+
+	if( msiecf_test_realloc_attempts_before_fail != -1 )
+	{
+		msiecf_test_realloc_attempts_before_fail = -1;
+	}
+	else
+	{
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 -1 );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "error",
+		 error );
+
+		libcerror_error_free(
+		 &error );
+	}
+
+	result = libmsiecf_cache_directory_table_free(
+	          &cache_directory_table,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+#endif /* defined( HAVE_MSIECF_TEST_MEMORY ) */
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( file_io_handle != NULL )
+	{
+		libbfio_handle_free(
+		 &file_io_handle,
+		 NULL );
+	}
+	if( directory_descriptor != NULL )
+	{
+		libcdata_array_set_entry_by_index(
+		 cache_directory_table->directory_descriptor_array,
+		 0,
+		 (intptr_t *) directory_descriptor,
+		 NULL );
+	}
+	if( cache_directory_table != NULL )
+	{
+		libmsiecf_cache_directory_table_free(
+		 &cache_directory_table,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 /* The main program
@@ -1062,6 +1329,10 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_cache_directory_table_read_file_io_handle",
 	 msiecf_test_cache_directory_table_read_file_io_handle );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_cache_directory_table_limits",
+	 msiecf_test_cache_directory_table_limits );
 
 #if !defined( __BORLANDC__ ) || ( __BORLANDC__ >= 0x0560 )
 

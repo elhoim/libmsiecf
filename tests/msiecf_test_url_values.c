@@ -741,6 +741,39 @@ int msiecf_test_url_values_read_file_io_handle(
 	libcerror_error_free(
 	 &error );
 
+	result = libmsiecf_url_values_read_file_io_handle(
+	          url_values,
+	          io_handle,
+	          file_io_handle,
+	          0,
+	          (size32_t) MEMORY_MAXIMUM_ALLOCATION_SIZE + 8,
+	          0,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 -1 );
+
+	MSIECF_TEST_ASSERT_IS_NOT_NULL(
+	 "error",
+	 error );
+
+	/* Make sure the function failed on the intended check
+	 */
+	result = libcerror_error_matches(
+	          error,
+	          LIBCERROR_ERROR_DOMAIN_RUNTIME,
+	          LIBCERROR_RUNTIME_ERROR_VALUE_EXCEEDS_MAXIMUM );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	libcerror_error_free(
+	 &error );
+
 #if defined( HAVE_MSIECF_TEST_MEMORY )
 
 	/* Test libmsiecf_url_values_read_file_io_handle with malloc failing
@@ -1342,6 +1375,175 @@ on_error:
 	return( 0 );
 }
 
+/* Tests the libmsiecf_url_values_read_data function with offsets and strings at the limits
+ * Returns 1 if successful or 0 if not
+ */
+int msiecf_test_url_values_read_data_limits(
+     void )
+{
+	uint8_t data[ 128 ];
+
+	/* The record header offset of the unknown (48), location (52) or filename (60) offset,
+	 * the value of that offset and the item flags
+	 */
+	size_t header_offsets[ 9 ] = {
+		48, 48, 52, 52, 52, 60, 60, 60, 60 };
+
+	uint32_t value_offsets[ 9 ] = {
+		129, 129, 129, 129, 124, 129, 129, 124, 124 };
+
+	uint8_t item_flags[ 9 ] = {
+		0, LIBMSIECF_ITEM_FLAG_PARTIAL, 0, LIBMSIECF_ITEM_FLAG_PARTIAL, 0,
+		0, LIBMSIECF_ITEM_FLAG_PARTIAL, 0, LIBMSIECF_ITEM_FLAG_PARTIAL };
+
+	int expected_results[ 9 ] = {
+		-1, 1, -1, 1, -1, -1, 1, -1, 1 };
+
+	libcerror_error_t *error           = NULL;
+	libmsiecf_io_handle_t *io_handle   = NULL;
+	libmsiecf_url_values_t *url_values = NULL;
+	int result                         = 0;
+	int test_number                    = 0;
+
+	/* Initialize test
+	 */
+	result = libmsiecf_io_handle_initialize(
+	          &io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	io_handle->major_version = 5;
+	io_handle->minor_version = 2;
+
+	for( test_number = 0;
+	     test_number < 9;
+	     test_number++ )
+	{
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "memset",
+		 memory_set(
+		  data,
+		  0,
+		  128 ) );
+
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "memcpy",
+		 memory_copy(
+		  data,
+		  "URL ",
+		  4 ) );
+
+		data[ 4 ] = 1;
+
+		byte_stream_copy_from_uint32_little_endian(
+		 &( data[ header_offsets[ test_number ] ] ),
+		 value_offsets[ test_number ] );
+
+		/* A string without an end-of-string character at the end of the record
+		 */
+		MSIECF_TEST_ASSERT_IS_NOT_NULL(
+		 "memcpy",
+		 memory_copy(
+		  &( data[ 124 ] ),
+		  "abcd",
+		  4 ) );
+
+		result = libmsiecf_url_values_initialize(
+		          &url_values,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+
+		result = libmsiecf_url_values_read_data(
+		          url_values,
+		          io_handle,
+		          data,
+		          128,
+		          item_flags[ test_number ],
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 expected_results[ test_number ] );
+
+		if( expected_results[ test_number ] == -1 )
+		{
+			MSIECF_TEST_ASSERT_IS_NOT_NULL(
+			 "error",
+			 error );
+
+			libcerror_error_free(
+			 &error );
+		}
+		else
+		{
+			MSIECF_TEST_ASSERT_IS_NULL(
+			 "error",
+			 error );
+		}
+		/* A value with an offset that exceeds the record is not set
+		 */
+		if( value_offsets[ test_number ] > 128 )
+		{
+			MSIECF_TEST_ASSERT_IS_NULL(
+			 "url_values->location",
+			 url_values->location );
+
+			MSIECF_TEST_ASSERT_IS_NULL(
+			 "url_values->filename",
+			 url_values->filename );
+		}
+		result = libmsiecf_url_values_free(
+		          &url_values,
+		          &error );
+
+		MSIECF_TEST_ASSERT_EQUAL_INT(
+		 "result",
+		 result,
+		 1 );
+	}
+	/* Clean up
+	 */
+	result = libmsiecf_io_handle_free(
+	          &io_handle,
+	          &error );
+
+	MSIECF_TEST_ASSERT_EQUAL_INT(
+	 "result",
+	 result,
+	 1 );
+
+	return( 1 );
+
+on_error:
+	if( error != NULL )
+	{
+		libcerror_error_free(
+		 &error );
+	}
+	if( url_values != NULL )
+	{
+		libmsiecf_url_values_free(
+		 &url_values,
+		 NULL );
+	}
+	if( io_handle != NULL )
+	{
+		libmsiecf_io_handle_free(
+		 &io_handle,
+		 NULL );
+	}
+	return( 0 );
+}
+
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
 /* The main program
@@ -1380,6 +1582,10 @@ int main(
 	MSIECF_TEST_RUN(
 	 "libmsiecf_url_values_read_data_variants",
 	 msiecf_test_url_values_read_data_variants );
+
+	MSIECF_TEST_RUN(
+	 "libmsiecf_url_values_read_data_limits",
+	 msiecf_test_url_values_read_data_limits );
 
 #endif /* defined( __GNUC__ ) && !defined( LIBMSIECF_DLL_IMPORT ) */
 
